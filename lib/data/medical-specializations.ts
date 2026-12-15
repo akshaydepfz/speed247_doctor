@@ -1,0 +1,17 @@
+export const MEDICAL_SPECIALIZATIONS = [
+  "General Physician",
+  "Cardiologist",
+  "Dermatologist",
+  "Neurologist",
+  "Pediatrician",
+  "Orthopedic Surgeon",
+  "Gynecologist",
+  "ENT Specialist",
+  "Psychiatrist",
+  "Dentist",
+  "Ophthalmologist",
+  "Gastroenterologist",
+  "Endocrinologist",
+  "Pulmonologist",
+  "Other",
+] as const;

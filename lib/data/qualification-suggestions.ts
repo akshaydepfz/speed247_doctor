@@ -1,0 +1,15 @@
+export const QUALIFICATION_SUGGESTIONS = [
+  "MBBS",
+  "MD",
+  "MS",
+  "DM",
+  "MCh",
+  "DNB",
+  "BDS",
+  "MDS",
+  "BAMS",
+  "BHMS",
+  "BUMS",
+  "PhD",
+  "Fellowship",
+] as const;
