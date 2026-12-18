@@ -67,7 +67,7 @@ export function RegisterScreen() {
           </p>
 
           <Link
-            href="/"
+            href="/welcome"
             className="mt-10 inline-flex items-center justify-center gap-2 text-sm font-medium text-speed-text-secondary hover:text-speed-text"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />

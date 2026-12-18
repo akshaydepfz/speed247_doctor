@@ -26,6 +26,10 @@ import {
 import { completeDoctorLoginAfterOtp } from "@/lib/auth/complete-doctor-login";
 import { startDoctorRegistrationSession } from "@/lib/auth/start-doctor-registration";
 import { useDoctorAuth } from "../auth/doctor-auth-provider";
+import {
+  isPanelPath,
+  normalizePanelPathname,
+} from "@/lib/dashboard/panel-routes";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -47,15 +51,13 @@ function maskPhone(e164: string): string {
 }
 
 function safeDashboardRedirect(next: string | null): string {
-  if (
-    next &&
-    next.startsWith("/") &&
-    !next.startsWith("//") &&
-    next.startsWith("/dashboard")
-  ) {
-    return next;
+  if (next && next.startsWith("/") && !next.startsWith("//")) {
+    const normalized = normalizePanelPathname(next);
+    if (isPanelPath(normalized)) {
+      return normalized;
+    }
   }
-  return "/dashboard";
+  return "/";
 }
 
 export function LoginOtpScreen() {

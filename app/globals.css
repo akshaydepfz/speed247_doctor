@@ -22,6 +22,99 @@
   --color-speed-border: var(--speed-border);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  /* Doctor panel (Stitch dashboard) */
+  --color-deep-teal: #2c5364;
+  --color-dark-teal: #0f2027;
+  --color-secondary-mint: #00a89a;
+  --color-highlight-mint: #00ffc6;
+  --color-primary: #2c5364;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #e0f4ff;
+  --color-on-primary-container: #063545;
+  --color-secondary: #006a61;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #e6f6f4;
+  --color-on-secondary-container: #005049;
+  --color-surface: #f5f8fa;
+  --color-on-surface: #192b35;
+  --color-surface-container: #ffffff;
+  --color-on-surface-container: #192b35;
+  --color-surface-container-low: #f8fafc;
+  --color-surface-container-high: #eff4f7;
+  --color-on-surface-variant: #66747e;
+  --color-outline: #e5ecef;
+  --color-outline-strong: #cfd9df;
+  --color-success: #006c49;
+  --color-on-success: #ffffff;
+  --color-success-container: #e6f7f0;
+  --color-on-success-container: #003824;
+  --color-warning: #855300;
+  --color-on-warning: #ffffff;
+  --color-warning-container: #fef3c7;
+  --color-on-warning-container: #472a00;
+  --color-error: #b91a24;
+  --color-on-error: #ffffff;
+  --color-error-container: #fee2e2;
+  --color-on-error-container: #68000a;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-sidebar-width: 250px;
+  --spacing-header-height: 64px;
+
+  --radius-panel-xs: 4px;
+  --radius-panel-sm: 6px;
+  --radius-panel: 8px;
+  --radius-panel-md: 10px;
+  --radius-panel-lg: 12px;
+
+  --text-display-md: 34px;
+  --text-display-md--line-height: 40px;
+  --text-display-md--letter-spacing: -0.5px;
+  --text-display-md--font-weight: 600;
+  --text-headline-lg: 24px;
+  --text-headline-lg--line-height: 32px;
+  --text-headline-lg--letter-spacing: -0.4px;
+  --text-headline-lg--font-weight: 600;
+  --text-headline-md: 18px;
+  --text-headline-md--line-height: 26px;
+  --text-headline-md--letter-spacing: -0.2px;
+  --text-headline-md--font-weight: 600;
+  --text-title-md: 15px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--letter-spacing: -0.1px;
+  --text-title-md--font-weight: 600;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 18px;
+  --text-label-lg: 13px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--font-weight: 500;
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.4px;
+  --text-label-sm--font-weight: 600;
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--font-weight: 500;
+
+  --font-panel: var(--font-inter);
+  --font-panel-mono: var(--font-jetbrains-mono);
+}
+
+@utility w-sidebar-width {
+  width: var(--spacing-sidebar-width);
+}
+@utility h-header-height {
+  height: var(--spacing-header-height);
+}
+@utility min-w-sidebar-width {
+  min-width: var(--spacing-sidebar-width);
 }
 
 @keyframes fade-in-up {
@@ -125,5 +218,16 @@ body {
 
   .app-form-footer-back {
     @apply order-2 sm:order-1;
+  }
+
+  .doctor-panel .sidebar-collapsed .nav-label,
+  .doctor-panel .sidebar-collapsed .nav-group-label,
+  .doctor-panel .sidebar-collapsed .brand-text,
+  .doctor-panel .sidebar-collapsed .doctor-meta {
+    @apply hidden;
+  }
+
+  .doctor-panel .sidebar-collapsed .nav-item {
+    @apply justify-center px-0;
   }
 }

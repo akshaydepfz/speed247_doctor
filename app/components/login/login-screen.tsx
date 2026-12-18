@@ -74,7 +74,7 @@ export function LoginScreen() {
           </p>
 
           <Link
-            href="/"
+            href="/welcome"
             className="mt-10 inline-flex items-center justify-center gap-2 text-sm font-medium text-speed-text-secondary transition-colors hover:text-speed-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-speed-primary focus-visible:ring-offset-2 rounded-sm"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />

@@ -61,7 +61,7 @@ function ConfirmationLinks() {
         View registration status
       </Link>
       <Link
-        href="/"
+        href="/welcome"
         className="text-speed-text-secondary hover:text-speed-text"
       >
         Return to welcome screen

@@ -33,6 +33,9 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
+# Cursor MCP — keep API keys in env only (see .cursor/mcp.json.example)
+.cursor/mcp.json
+
 # vercel
 .vercel
 

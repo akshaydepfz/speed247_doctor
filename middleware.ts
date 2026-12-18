@@ -1,45 +1,82 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
-  DOCTOR_SESSION_COOKIE,
-  getSessionSecret,
-  openDoctorSession,
-} from "@/lib/auth/session-token";
+  isLegacyDashboardPath,
+  isPanelPath,
+  normalizePanelPathname,
+} from "@/lib/dashboard/panel-routes";
+import { readPanelSession } from "@/lib/auth/panel-session";
 
-const DASHBOARD_PREFIX = "/dashboard";
 const ONBOARDING_PREFIX = "/onboarding";
+
+function safeRelativeNext(path: string | null): string | null {
+  if (!path || !path.startsWith("/") || path.startsWith("//")) return null;
+  return path;
+}
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  const isDashboard = pathname.startsWith(DASHBOARD_PREFIX);
-  const isOnboarding = pathname.startsWith(ONBOARDING_PREFIX);
+  if (isLegacyDashboardPath(pathname)) {
+    const url = request.nextUrl.clone();
+    url.pathname = normalizePanelPathname(pathname);
+    return NextResponse.redirect(url);
+  }
 
-  if (!isDashboard && !isOnboarding) {
+  const { session, devBypass } = await readPanelSession(request);
+  const isPanel = isPanelPath(pathname);
+  const isOnboarding = pathname.startsWith(ONBOARDING_PREFIX);
+  const isLogin = pathname === "/login" || pathname.startsWith("/login/");
+
+  if (isLogin && devBypass) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
+  if (isLogin && session) {
+    const url = request.nextUrl.clone();
+    if (session.access === "active") {
+      const next = safeRelativeNext(request.nextUrl.searchParams.get("next"));
+      const target =
+        next && isPanelPath(normalizePanelPathname(next))
+          ? normalizePanelPathname(next)
+          : "/";
+      url.pathname = target;
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+    url.pathname =
+      session.access === "registering"
+        ? "/onboarding/status"
+        : "/onboarding/personal-details";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
+  if (!isPanel && !isOnboarding) {
     return NextResponse.next();
   }
 
-  const secret = getSessionSecret();
-  const token = request.cookies.get(DOCTOR_SESSION_COOKIE)?.value;
-
-  if (!secret || !token) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+  if (devBypass) {
+    return NextResponse.next();
   }
 
-  const session = await openDoctorSession(token, secret);
   if (!session) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("next", pathname);
-    const response = NextResponse.redirect(loginUrl);
-    response.cookies.set(DOCTOR_SESSION_COOKIE, "", { path: "/", maxAge: 0 });
-    return response;
+    const returnPath = pathname;
+    const url = request.nextUrl.clone();
+    if (returnPath === "/") {
+      url.pathname = "/welcome";
+      url.search = "";
+    } else {
+      url.pathname = "/login";
+      url.searchParams.set("next", returnPath);
+    }
+    return NextResponse.redirect(url);
   }
 
-  if (isDashboard && session.access !== "active") {
+  if (isPanel && session.access !== "active") {
     const onboardingUrl = request.nextUrl.clone();
     onboardingUrl.pathname = "/onboarding/personal-details";
     return NextResponse.redirect(onboardingUrl);
@@ -60,5 +97,20 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/onboarding/:path*"],
+  matcher: [
+    "/",
+    "/login",
+    "/login/:path*",
+    "/appointments/:path*",
+    "/patients/:path*",
+    "/prescriptions/:path*",
+    "/schedule/:path*",
+    "/earnings/:path*",
+    "/notifications/:path*",
+    "/profile/:path*",
+    "/settings/:path*",
+    "/help/:path*",
+    "/dashboard/:path*",
+    "/onboarding/:path*",
+  ],
 };

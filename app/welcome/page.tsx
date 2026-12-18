@@ -1,6 +1,6 @@
-import { BrandLogo } from "./components/brand-logo";
-import { FeatureHighlight } from "./components/feature-highlight";
-import { AuthPanel } from "./components/auth-panel";
+import { BrandLogo } from "../components/brand-logo";
+import { FeatureHighlight } from "../components/feature-highlight";
+import { AuthPanel } from "../components/auth-panel";
 import { BriefcaseMedical, CalendarClock, UserCircle2 } from "lucide-react";
 
 const features = [
