@@ -46,6 +46,15 @@ function isDoctorProfile(value: unknown): value is DoctorProfile {
   );
 }
 
+function readApiErrorMessage(body: unknown): string | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const record = body as {
+    message?: string;
+    error?: { message?: string; code?: string };
+  };
+  return record.error?.message ?? record.message;
+}
+
 function parseLoginBody(body: LoginResponseBody): DoctorLoginSuccessKind | null {
   const data = body.data;
   if (!data) return null;
@@ -100,19 +109,25 @@ export async function loginDoctorWithIdToken(
     });
 
     if (response.status === 401) {
-      return {
-        kind: "unauthorized",
-        message:
-          "Your sign-in session is invalid or expired. Please sign in again.",
-      };
+      let message =
+        "Your sign-in session is invalid or expired. Please sign in again.";
+      try {
+        const body: unknown = await response.json();
+        const fromApi = readApiErrorMessage(body);
+        if (fromApi) message = fromApi;
+      } catch {
+        /* default */
+      }
+      return { kind: "unauthorized", message };
     }
 
     if (response.status === 403) {
       let message =
         "Your account is not authorized to access the doctor portal.";
       try {
-        const body = (await response.json()) as { message?: string };
-        if (body.message) message = body.message;
+        const body: unknown = await response.json();
+        const fromApi = readApiErrorMessage(body);
+        if (fromApi) message = fromApi;
       } catch {
         /* default */
       }

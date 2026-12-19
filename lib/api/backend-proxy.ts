@@ -79,13 +79,43 @@ function isAllowedBackendPath(path: string): boolean {
   return true;
 }
 
+function defaultPortForProtocol(protocol: string): string {
+  return protocol === "https:" ? "443" : "80";
+}
+
+function resolvePort(url: URL): string {
+  return url.port || defaultPortForProtocol(url.protocol);
+}
+
 function backendTargetMatchesConfiguredBase(target: URL, backendBase: string): boolean {
   try {
     const allowed = new URL(backendBase.endsWith("/") ? backendBase : `${backendBase}/`);
-    return target.protocol === allowed.protocol && target.host === allowed.host;
+    return (
+      target.protocol === allowed.protocol &&
+      target.hostname === allowed.hostname &&
+      resolvePort(target) === resolvePort(allowed)
+    );
   } catch {
     return false;
   }
+}
+
+const PROXY_ERROR_HEADER = "X-Speed247-Proxy-Error";
+
+function proxyForbiddenResponse(
+  code: "path-not-allowed" | "upstream-not-permitted",
+  message: string,
+): NextResponse {
+  return NextResponse.json(
+    { message },
+    {
+      status: 403,
+      headers: {
+        "Cache-Control": "no-store, private",
+        [PROXY_ERROR_HEADER]: code,
+      },
+    },
+  );
 }
 
 function logUpstreamFailure(context: {
@@ -150,9 +180,9 @@ export async function proxyBackendRequest(
 
   const restPath = pathSegments.map((segment) => decodeURIComponent(segment)).join("/");
   if (!isAllowedBackendPath(restPath)) {
-    return NextResponse.json(
-      { message: "This API path is not allowed." },
-      { status: 403, headers: { "Cache-Control": "no-store, private" } },
+    return proxyForbiddenResponse(
+      "path-not-allowed",
+      "This API path is not allowed.",
     );
   }
 
@@ -170,9 +200,14 @@ export async function proxyBackendRequest(
   }
 
   if (!backendTargetMatchesConfiguredBase(target, backendBase)) {
-    return NextResponse.json(
-      { message: "Upstream target is not permitted." },
-      { status: 403, headers: { "Cache-Control": "no-store, private" } },
+    console.error("[api/backend] upstream host guard rejected target", {
+      configuredHost: backendBase,
+      targetHost: target.host,
+      path: target.pathname,
+    });
+    return proxyForbiddenResponse(
+      "upstream-not-permitted",
+      "Upstream target is not permitted.",
     );
   }
 
@@ -188,6 +223,13 @@ export async function proxyBackendRequest(
       signal: AbortSignal.timeout(BACKEND_PROXY_REQUEST_TIMEOUT_MS),
       cache: "no-store",
     });
+
+    if (upstream.status === 403) {
+      console.error("[api/backend] upstream returned 403", {
+        method,
+        path: target.pathname,
+      });
+    }
 
     return new NextResponse(upstream.body, {
       status: upstream.status,
