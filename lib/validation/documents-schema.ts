@@ -9,6 +9,8 @@ const storedDocumentSchema = z.object({
   dataUrl: z.string(),
   uploadedAt: z.string(),
   status: z.literal("uploaded"),
+  storageKey: z.string().nullable().optional(),
+  fileUrl: z.string().nullable().optional(),
 });
 
 export const documentsDraftSchema = z.object({
@@ -26,7 +28,10 @@ export function createDocumentsSubmitSchema(options: {
 }) {
   return documentsDraftSchema.superRefine((data, ctx) => {
     const requireUploaded = (
-      file: { storageKey?: string | null } | null,
+      file: {
+        storageKey?: string | null;
+        fileUrl?: string | null;
+      } | null,
       path: string[],
       message: string,
     ) => {
