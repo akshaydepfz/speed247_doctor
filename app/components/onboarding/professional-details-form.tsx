@@ -300,13 +300,6 @@ export function ProfessionalDetailsForm() {
               </Link>
               <div className="app-form-footer-primary app-btn-row">
                 <button
-                  type="button"
-                  onClick={() => persistDraft(true)}
-                  className="inline-flex h-11 items-center justify-center rounded-lg border border-speed-border bg-speed-white px-5 text-sm font-medium"
-                >
-                  Save draft
-                </button>
-                <button
                   type="submit"
                   disabled={isContinuing}
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#1e3a5f] px-5 text-sm font-medium text-speed-white"

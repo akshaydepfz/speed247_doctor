@@ -162,10 +162,17 @@ export async function submitDoctorApplication(
     if (!response.ok) {
       let message = "Submission could not be completed. Please try again.";
       try {
-        const body = (await response.json()) as { message?: string };
-        if (body.message) message = body.message;
+        const body = (await response.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (body.error?.message) message = body.error.message;
+        else if (body.message) message = body.message;
       } catch {
         /* default */
+      }
+      if (response.status === 409) {
+        return { kind: "error", code: "duplicate", message };
       }
       return { kind: "error", code: "server_rejected", message };
     }

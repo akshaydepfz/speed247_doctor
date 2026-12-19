@@ -32,7 +32,6 @@ import {
   readApplicationSubmission,
   markApplicationSubmitted,
   syncReviewFlowSteps,
-  touchOnboardingSaveTimestamp,
   type ApplicationSubmissionRecord,
 } from "@/lib/onboarding/onboarding-persistence";
 import { validateOnboardingForSubmission } from "@/lib/onboarding/validate-onboarding-submission";
@@ -125,21 +124,6 @@ export function ReviewSubmitForm() {
     submissionRecord != null &&
     submissionRecord.status !== "draft" &&
     Boolean(submissionRecord.submittedAt);
-
-  function handleSaveDraft() {
-    setSaveStatus("saving");
-    try {
-      touchOnboardingSaveTimestamp();
-      const progress = getOnboardingProgress();
-      setLastSavedLabel(
-        progress.lastSavedAt ? formatSavedTime(progress.lastSavedAt) : null,
-      );
-      setSaveStatus("saved");
-      window.setTimeout(() => setSaveStatus("idle"), 2500);
-    } catch {
-      setSaveStatus("error");
-    }
-  }
 
   async function handleSubmit() {
     if (alreadySubmitted || isSubmitting) return;
@@ -391,11 +375,6 @@ export function ReviewSubmitForm() {
                   value={validation.practice.languagesSpoken.join(", ")}
                   className="sm:col-span-2"
                 />
-                <SummaryItem
-                  label="Availability"
-                  value={validation.practice.consultationAvailability}
-                  className="sm:col-span-2"
-                />
               </dl>
             </ReviewSection>
 
@@ -498,14 +477,6 @@ export function ReviewSubmitForm() {
 
           <OnboardingMobileActions>
             <div className="app-form-footer-primary app-btn-row mt-0 sm:mt-5">
-              <button
-                type="button"
-                onClick={handleSaveDraft}
-                disabled={saveStatus === "saving" || isSubmitting}
-                className="inline-flex h-11 items-center justify-center rounded-lg border border-speed-border bg-speed-white px-5 text-sm font-medium text-speed-text hover:bg-speed-bg disabled:opacity-60"
-              >
-                {saveStatus === "saving" ? "Saving…" : "Save as Draft"}
-              </button>
               <button
                 type="button"
                 onClick={() => void handleSubmit()}

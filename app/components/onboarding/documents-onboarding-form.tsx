@@ -327,14 +327,6 @@ export function DocumentsOnboardingForm() {
 
               <div className="app-form-footer-primary app-btn-row">
                 <button
-                  type="button"
-                  onClick={() => persistDraft(true)}
-                  disabled={saveStatus === "saving" || isContinuing}
-                  className="inline-flex h-11 items-center justify-center rounded-lg border border-speed-border bg-speed-white px-5 text-sm font-medium text-speed-text transition-colors hover:bg-speed-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-speed-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {saveStatus === "saving" ? "Saving…" : "Save as Draft"}
-                </button>
-                <button
                   type="submit"
                   disabled={!canContinue || isContinuing}
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-speed-primary-deep px-5 text-sm font-medium text-speed-white shadow-sm transition-all hover:bg-speed-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-speed-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"

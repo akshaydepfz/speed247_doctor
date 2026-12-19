@@ -14,7 +14,6 @@ export const practiceDetailsDraftSchema = z.object({
   practicingIndependently: z.boolean(),
   consultationType: z.string(),
   languagesSpoken: z.array(z.string()),
-  consultationAvailability: z.string(),
 });
 
 export const practiceDetailsSubmitSchema = z
@@ -35,11 +34,6 @@ export const practiceDetailsSubmitSchema = z
     languagesSpoken: z
       .array(z.string().trim().min(1))
       .min(1, "Add at least one language"),
-    consultationAvailability: z
-      .string()
-      .trim()
-      .min(1, "Describe your consultation availability")
-      .max(500, "Availability must be 500 characters or fewer"),
   })
   .superRefine((data, ctx) => {
     if (data.practicingIndependently) return;

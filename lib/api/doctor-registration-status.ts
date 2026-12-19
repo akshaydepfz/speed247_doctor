@@ -52,10 +52,21 @@ export async function fetchDoctorRegistrationStatus(): Promise<DoctorRegistratio
     }
 
     if (!response.ok) {
+      let message = "Could not load your registration status.";
+      try {
+        const body = (await response.json()) as {
+          message?: string;
+          error?: { message?: string };
+        };
+        if (body.error?.message) message = body.error.message;
+        else if (body.message) message = body.message;
+      } catch {
+        /* default */
+      }
       return {
         kind: "error",
         code: "server_rejected",
-        message: "Could not load your registration status.",
+        message,
       };
     }
 

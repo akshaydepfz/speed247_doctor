@@ -73,7 +73,6 @@ export function PersonalDetailsForm() {
     handleSubmit,
     control,
     reset,
-    getValues,
     setValue,
     setError,
     watch,
@@ -123,40 +122,6 @@ export function PersonalDetailsForm() {
   const lastSavedLabel = progress?.lastSavedAt
     ? formatSavedTime(progress.lastSavedAt)
     : null;
-
-  function persistDraft(markSaved: boolean) {
-    setSaveStatus("saving");
-    setActionError(null);
-
-    try {
-      const values = getValues();
-      const draft: PersonalDetailsDraft = {
-        fullLegalName: values.fullLegalName,
-        professionalEmail: values.professionalEmail,
-        dateOfBirth: values.dateOfBirth,
-        gender: values.gender as PersonalDetailsDraft["gender"],
-        alternateContact: values.alternateContact,
-        addressLine1: values.addressLine1,
-        addressLine2: values.addressLine2 ?? "",
-        city: values.city,
-        state: values.state,
-        pinCode: values.pinCode,
-        profilePhotoDataUrl: values.profilePhotoDataUrl,
-        profilePhotoName: values.profilePhotoName,
-      };
-      savePersonalDetailsDraft(draft, { markSaved });
-      setProgress(getOnboardingProgress());
-      setSaveStatus("saved");
-      window.setTimeout(() => setSaveStatus("idle"), 2500);
-    } catch {
-      setSaveStatus("error");
-      setActionError("Could not save your progress locally on this device.");
-    }
-  }
-
-  function handleSaveDraft() {
-    persistDraft(true);
-  }
 
   async function handleContinue(values: PersonalDetailsFormValues) {
     setActionError(null);
@@ -398,14 +363,6 @@ export function PersonalDetailsForm() {
               </Link>
 
               <div className="app-form-footer-primary app-btn-row">
-                <button
-                  type="button"
-                  onClick={handleSaveDraft}
-                  disabled={saveStatus === "saving" || isContinuing}
-                  className="inline-flex h-11 items-center justify-center rounded-lg border border-speed-border bg-speed-white px-5 text-sm font-medium text-speed-text transition-colors hover:bg-speed-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-speed-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {saveStatus === "saving" ? "Saving…" : "Save as Draft"}
-                </button>
                 <button
                   type="submit"
                   disabled={isContinuing}

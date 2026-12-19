@@ -244,25 +244,6 @@ export function PracticeDetailsForm() {
               )}
             />
 
-            <Controller
-              name="consultationAvailability"
-              control={control}
-              render={({ field }) => (
-                <TextareaField
-                  id="consultationAvailability"
-                  label="Consultation availability"
-                  required
-                  maxLength={500}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={field.onBlur}
-                  error={errors.consultationAvailability?.message}
-                  placeholder="Example: Mon–Sat 10:00–14:00 IST, video evenings by appointment."
-                  hint="Include time zone and telehealth windows if applicable."
-                  className="sm:col-span-2"
-                />
-              )}
-            />
           </div>
 
           {actionError ? (
@@ -281,13 +262,6 @@ export function PracticeDetailsForm() {
                 Professional details
               </Link>
               <div className="app-form-footer-primary app-btn-row">
-                <button
-                  type="button"
-                  onClick={() => persistDraft(true)}
-                  className="inline-flex h-11 items-center justify-center rounded-lg border border-speed-border bg-speed-white px-5 text-sm font-medium"
-                >
-                  Save draft
-                </button>
                 <button
                   type="submit"
                   disabled={isContinuing}

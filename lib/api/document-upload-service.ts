@@ -3,8 +3,8 @@ import {
   type StoredDocumentFile,
 } from "@/lib/documents/stored-document";
 import { validateDocumentFile } from "@/lib/documents/validate-document-file";
-import { authenticatedApiFetch } from "./authenticated-fetch";
-import { getDoctorDocumentUploadUrl } from "./doctor-api-endpoints";
+import { isApiBaseConfigured } from "./api-config";
+import { uploadDocumentViaPresign } from "./secure-presign-upload";
 
 export type DocumentUploadMetadata = {
   documentType: string;
@@ -63,26 +63,9 @@ async function storeDocumentLocally(
   };
 }
 
-function parseUploadResponse(body: unknown): string | null {
-  if (!body || typeof body !== "object") return null;
-  const record = body as {
-    data?: { storageKey?: string; key?: string; objectKey?: string };
-    storageKey?: string;
-    key?: string;
-  };
-  return (
-    record.data?.storageKey ??
-    record.data?.key ??
-    record.data?.objectKey ??
-    record.storageKey ??
-    record.key ??
-    null
-  );
-}
-
 /**
- * Secure upload abstraction. Uses private local storage when no backend URL is configured.
- * Never generates public object URLs for sensitive files.
+ * Secure upload via backend presign → S3 → confirm.
+ * Falls back to device-only storage when the API is unavailable.
  */
 export async function processDocumentUpload(
   file: File,
@@ -94,9 +77,7 @@ export async function processDocumentUpload(
     return { kind: "error", message: validationError };
   }
 
-  const uploadUrl = getDoctorDocumentUploadUrl();
-
-  if (!uploadUrl) {
+  if (!isApiBaseConfigured()) {
     try {
       const document = await storeDocumentLocally(file, null, onProgress);
       return { kind: "stored_locally", document };
@@ -112,40 +93,19 @@ export async function processDocumentUpload(
   }
 
   try {
-    onProgress?.(10);
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("documentType", metadata.documentType);
-
-    const response = await authenticatedApiFetch(uploadUrl, {
-      method: "POST",
-      body: formData,
-    });
-
-    onProgress?.(90);
-
-    if (!response.ok) {
-      return {
-        kind: "error",
-        message: "Secure upload failed. Please try again.",
-      };
-    }
-
-    let storageKey: string | null = null;
-    try {
-      const body: unknown = await response.json();
-      storageKey = parseUploadResponse(body);
-    } catch {
-      storageKey = null;
-    }
-
+    onProgress?.(15);
+    const { storageKey } = await uploadDocumentViaPresign(
+      file,
+      metadata.documentType,
+    );
+    onProgress?.(85);
     const document = await storeDocumentLocally(file, storageKey, onProgress);
     return { kind: "uploaded", document };
-  } catch {
-    return {
-      kind: "error",
-      message:
-        "Unable to reach the secure upload service. Your file was not sent.",
-    };
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Secure upload failed. Please try again.";
+    return { kind: "error", message };
   }
 }
