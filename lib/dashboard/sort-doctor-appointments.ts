@@ -46,7 +46,7 @@ function createdAtMs(item: DoctorAppointmentSummaryApi): number | null {
 }
 
 /**
- * Doctor list: earliest booking first, then earliest visit date/time.
+ * Doctor list: latest booking first, then latest visit date/time.
  * Works even when the API omits `createdAt` (falls back to visit order only).
  */
 export function sortDoctorAppointmentSummaries(
@@ -56,17 +56,17 @@ export function sortDoctorAppointmentSummaries(
     const aCreated = createdAtMs(a);
     const bCreated = createdAtMs(b);
     if (aCreated !== null && bCreated !== null && aCreated !== bCreated) {
-      return aCreated - bCreated;
+      return bCreated - aCreated;
     }
 
-    const dateCmp = a.appointmentDate.localeCompare(b.appointmentDate);
+    const dateCmp = b.appointmentDate.localeCompare(a.appointmentDate);
     if (dateCmp !== 0) return dateCmp;
 
     const aSlot = slotStartMinutes(a.slotStartTime, a.appointmentTimeLabel);
     const bSlot = slotStartMinutes(b.slotStartTime, b.appointmentTimeLabel);
-    if (aSlot !== bSlot) return aSlot - bSlot;
+    if (aSlot !== bSlot) return bSlot - aSlot;
 
-    return a.bookingId.localeCompare(b.bookingId);
+    return b.bookingId.localeCompare(a.bookingId);
   });
 }
 
@@ -77,18 +77,18 @@ export function sortPanelAppointments(
     const aCreated = a.bookedAt ? createdAtMs({ createdAt: a.bookedAt } as DoctorAppointmentSummaryApi) : null;
     const bCreated = b.bookedAt ? createdAtMs({ createdAt: b.bookedAt } as DoctorAppointmentSummaryApi) : null;
     if (aCreated !== null && bCreated !== null && aCreated !== bCreated) {
-      return aCreated - bCreated;
+      return bCreated - aCreated;
     }
 
     const aDate = a.appointmentDateIso ?? "";
     const bDate = b.appointmentDateIso ?? "";
-    const dateCmp = aDate.localeCompare(bDate);
+    const dateCmp = bDate.localeCompare(aDate);
     if (dateCmp !== 0) return dateCmp;
 
     const aSlot = slotStartMinutes(a.slotStartTime, a.time);
     const bSlot = slotStartMinutes(b.slotStartTime, b.time);
-    if (aSlot !== bSlot) return aSlot - bSlot;
+    if (aSlot !== bSlot) return bSlot - aSlot;
 
-    return a.aptId.localeCompare(b.aptId);
+    return b.aptId.localeCompare(a.aptId);
   });
 }
