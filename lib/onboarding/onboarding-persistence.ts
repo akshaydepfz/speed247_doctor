@@ -24,6 +24,8 @@ export type PersonalDetailsDraft = {
   pinCode: string;
   profilePhotoDataUrl: string | null;
   profilePhotoName: string | null;
+  /** S3 key from presign upload when API is configured. */
+  profilePhotoStorageKey: string | null;
 };
 
 export type MedicalRegistrationDraft = {
@@ -123,6 +125,7 @@ const defaultPersonalDraft = (): PersonalDetailsDraft => ({
   pinCode: "",
   profilePhotoDataUrl: null,
   profilePhotoName: null,
+  profilePhotoStorageKey: null,
 });
 
 function defaultSteps(): Record<OnboardingStepKey, StepStatus> {

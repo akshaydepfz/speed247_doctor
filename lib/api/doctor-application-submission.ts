@@ -24,6 +24,7 @@ export type DoctorApplicationPayload = {
   };
   personal: Omit<PersonalDetailsDraft, "profilePhotoDataUrl"> & {
     hasProfilePhoto: boolean;
+    profilePhotoStorageKey?: string | null;
   };
   medicalRegistration: MedicalRegistrationDraft;
   professional: ProfessionalDetailsDraft;
@@ -117,6 +118,26 @@ export function buildDoctorApplicationPayload(input: {
   documents: DocumentsDraft;
 }): DoctorApplicationPayload {
   const { profilePhotoDataUrl, ...personalWithoutBlob } = input.personal;
+  const storageKey =
+    personalWithoutBlob.profilePhotoStorageKey?.trim() ||
+    input.documents.professionalProfilePhoto?.storageKey?.trim() ||
+    null;
+
+  const documents = summarizeDocuments(input.documents);
+  const hasDocumentsPhoto = documents.some(
+    (d) =>
+      d.documentType === "professional_profile_photo" ||
+      d.documentType === "personal_profile_photo",
+  );
+  if (storageKey && !hasDocumentsPhoto) {
+    documents.push({
+      documentType: "personal_profile_photo",
+      fileName: personalWithoutBlob.profilePhotoName || "profile-photo.jpg",
+      fileSize: 0,
+      mimeType: "image/jpeg",
+      storageKey,
+    });
+  }
 
   return {
     account: {
@@ -125,14 +146,17 @@ export function buildDoctorApplicationPayload(input: {
     },
     personal: {
       ...personalWithoutBlob,
+      profilePhotoStorageKey: storageKey,
       hasProfilePhoto: Boolean(
-        profilePhotoDataUrl || input.documents.professionalProfilePhoto,
+        profilePhotoDataUrl ||
+          input.documents.professionalProfilePhoto ||
+          storageKey,
       ),
     },
     medicalRegistration: input.medical,
     professional: input.professional,
     practice: input.practice,
-    documents: summarizeDocuments(input.documents),
+    documents,
   };
 }
 

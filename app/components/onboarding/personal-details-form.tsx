@@ -26,6 +26,9 @@ import {
   type OnboardingPersistenceState,
 } from "@/lib/onboarding/onboarding-persistence";
 import { readRegistrationSession } from "@/lib/registration/registration-session";
+import { isApiBaseConfigured } from "@/lib/api/api-config";
+import { uploadDocumentViaPresign } from "@/lib/api/secure-presign-upload";
+import { dataUrlToFile } from "@/lib/profile-photo";
 import {
   personalDetailsDraftSchema,
   personalDetailsSubmitSchema,
@@ -144,6 +147,25 @@ export function PersonalDetailsForm() {
 
     setIsContinuing(true);
     try {
+      let profilePhotoStorageKey: string | null =
+        progress?.personalDetailsDraft?.profilePhotoStorageKey ?? null;
+
+      if (
+        isApiBaseConfigured() &&
+        parsed.data.profilePhotoDataUrl &&
+        parsed.data.profilePhotoName
+      ) {
+        const file = dataUrlToFile(
+          parsed.data.profilePhotoDataUrl,
+          parsed.data.profilePhotoName,
+        );
+        const uploaded = await uploadDocumentViaPresign(
+          file,
+          "professional_profile_photo",
+        );
+        profilePhotoStorageKey = uploaded.storageKey;
+      }
+
       savePersonalDetailsDraft(
         {
           fullLegalName: parsed.data.fullLegalName,
@@ -158,13 +180,16 @@ export function PersonalDetailsForm() {
           pinCode: parsed.data.pinCode,
           profilePhotoDataUrl: parsed.data.profilePhotoDataUrl,
           profilePhotoName: parsed.data.profilePhotoName,
+          profilePhotoStorageKey,
         },
         { markSaved: true },
       );
       markPersonalInformationCompleted();
       router.push("/onboarding/medical-registration");
     } catch {
-      setActionError("Could not save your details locally. Please try again.");
+      setActionError(
+        "Could not save your details or upload your profile photo. Please try again.",
+      );
       setIsContinuing(false);
     }
   }
