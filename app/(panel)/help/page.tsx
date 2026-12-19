@@ -1,10 +1,5 @@
-import { DashboardScreenPlaceholder } from "@/app/components/dashboard/dashboard-screen-placeholder";
+import { HelpSupportContent } from "@/app/components/dashboard/help/help-support-content";
 
 export default function HelpPage() {
-  return (
-    <DashboardScreenPlaceholder
-      title="Help & Support"
-      description="Guides, FAQs, and ways to reach the Speed247 care team."
-    />
-  );
+  return <HelpSupportContent />;
 }
