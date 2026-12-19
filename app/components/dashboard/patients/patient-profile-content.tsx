@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Loader2 } from "lucide-react";
+import { fetchDoctorPatientDetail } from "@/lib/api/doctor-patients";
+import { mapDetailToPatientProfile } from "@/lib/dashboard/doctor-patient-mapper";
 import {
   Activity,
   AlertTriangle,
@@ -44,13 +47,76 @@ function statusHeaderLabel(status: PatientProfile["status"]): string {
 }
 
 export function PatientProfileContent({ patientId }: { patientId: string }) {
-  const baseProfile = useMemo(() => getPatientProfile(patientId), [patientId]);
-  const [notes, setNotes] = useState<PatientNote[]>(
-    baseProfile?.notes ?? [],
-  );
+  const [baseProfile, setBaseProfile] = useState<PatientProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notes, setNotes] = useState<PatientNote[]>([]);
   const [noteDraft, setNoteDraft] = useState("");
   const [aptStatus, setAptStatus] = useState<string>("all");
   const [aptDate, setAptDate] = useState<string>("all");
+
+  const loadProfile = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    const result = await fetchDoctorPatientDetail(patientId);
+    if (result.kind === "success") {
+      const mapped = mapDetailToPatientProfile(result.data);
+      setBaseProfile(mapped);
+      setNotes(mapped.notes);
+      setLoading(false);
+      return;
+    }
+    if (result.code === "not_configured") {
+      const mock = getPatientProfile(patientId);
+      setBaseProfile(mock);
+      setNotes(mock?.notes ?? []);
+      setLoading(false);
+      return;
+    }
+    if (result.code === "not_found") {
+      const mock = getPatientProfile(patientId);
+      setBaseProfile(mock);
+      setNotes(mock?.notes ?? []);
+      setLoading(false);
+      return;
+    }
+    setBaseProfile(null);
+    setLoadError(result.message);
+    setLoading(false);
+  }, [patientId]);
+
+  useEffect(() => {
+    void loadProfile();
+  }, [loadProfile]);
+
+  if (loading) {
+    return (
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col items-center justify-center gap-gutter-sm p-gutter-xl">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden />
+        <p className="text-body-sm text-on-surface-variant">Loading patient…</p>
+      </main>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
+        <Link
+          href="/patients"
+          className="inline-flex items-center gap-1.5 text-label-lg font-medium text-on-surface-variant hover:text-primary"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+          Back to Patients
+        </Link>
+        <div className="rounded-md border border-outline bg-surface-container p-gutter-xl text-center">
+          <h1 className="text-headline-md font-semibold text-on-surface">
+            Could not load patient
+          </h1>
+          <p className="mt-2 text-body-sm text-on-surface-variant">{loadError}</p>
+        </div>
+      </main>
+    );
+  }
 
   if (!baseProfile) {
     return (

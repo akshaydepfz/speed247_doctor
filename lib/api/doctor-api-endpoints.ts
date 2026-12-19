@@ -55,6 +55,13 @@ export function getDoctorAppointmentsUrl(): string | undefined {
   );
 }
 
+export function getDoctorPatientsUrl(): string | undefined {
+  return resolveOptionalPathOverride(
+    process.env.NEXT_PUBLIC_DOCTOR_PATIENTS_URL,
+    "/api/v1/doctor/patients",
+  );
+}
+
 export function isDoctorApiConfigured(): boolean {
   return isApiBaseConfigured();
 }

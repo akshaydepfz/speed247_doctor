@@ -36,6 +36,8 @@ export type PatientNote = {
 
 export type PanelPatient = {
   id: string;
+  /** Short label shown in tables (e.g. PT-A1B2C3D4) when loaded from the API. */
+  displayId?: string;
   name: string;
   initials: string;
   age: number;
@@ -528,7 +530,7 @@ export function filterPatients(
       return false;
     }
     if (q) {
-      const haystack = `${patient.name} ${patient.phone} ${patient.id}`.toLowerCase();
+      const haystack = `${patient.name} ${patient.phone} ${patient.id} ${patient.displayId ?? ""}`.toLowerCase();
       if (!haystack.includes(q)) return false;
     }
     return true;

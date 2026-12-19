@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarCheck,
   ChevronLeft,
@@ -8,12 +8,15 @@ import {
   ChevronsUpDown,
   Download,
   HeartPulse,
+  Loader2,
   RotateCcw,
   Search,
   UserPlus,
   UserX,
   Users,
 } from "lucide-react";
+import { fetchDoctorPatients } from "@/lib/api/doctor-patients";
+import { mapSummaryToPanelPatient } from "@/lib/dashboard/doctor-patient-mapper";
 import {
   filterPatients,
   PANEL_PATIENTS,
@@ -21,14 +24,26 @@ import {
   type PatientSortKey,
   type PanelPatient,
 } from "@/lib/dashboard/mock-patients-data";
+import type { DoctorPatientStatsApi } from "@/lib/api/doctor-patients";
 import { useDashboardUi } from "../dashboard-ui-context";
 import { PatientProfileDrawer } from "./patient-profile-drawer";
 import { PatientStatusBadge } from "./patient-status-badge";
 
 const ROWS_PER_PAGE = 8;
 
+const EMPTY_STATS: DoctorPatientStatsApi = {
+  totalPatients: 0,
+  newThisMonth: 0,
+  activePatients: 0,
+  followUpsDue: 0,
+};
+
 export function PatientsContent() {
   const { globalSearch } = useDashboardUi();
+  const [patients, setPatients] = useState<PanelPatient[]>([]);
+  const [stats, setStats] = useState<DoctorPatientStatsApi>(EMPTY_STATS);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [headerSearch, setHeaderSearch] = useState("");
   const [filterSearch, setFilterSearch] = useState("");
   const [gender, setGender] = useState("all");
@@ -46,8 +61,41 @@ export function PatientsContent() {
     .filter(Boolean)
     .join(" ");
 
+  const loadPatients = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    const result = await fetchDoctorPatients();
+    if (result.kind === "success") {
+      setPatients(result.data.patients.map(mapSummaryToPanelPatient));
+      setStats(result.data.stats);
+      setLoading(false);
+      return;
+    }
+    if (result.code === "not_configured") {
+      setPatients(PANEL_PATIENTS);
+      setStats({
+        totalPatients: PANEL_PATIENTS.length,
+        newThisMonth: PANEL_PATIENTS.filter((p) => p.daysAgo <= 30).length,
+        activePatients: PANEL_PATIENTS.filter((p) => p.status === "Active")
+          .length,
+        followUpsDue: PANEL_PATIENTS.filter((p) => p.status === "Follow-up Due")
+          .length,
+      });
+      setLoading(false);
+      return;
+    }
+    setPatients([]);
+    setStats(EMPTY_STATS);
+    setLoadError(result.message);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void loadPatients();
+  }, [loadPatients]);
+
   const filtered = useMemo(() => {
-    const list = filterPatients(PANEL_PATIENTS, {
+    const list = filterPatients(patients, {
       searchTerm,
       gender,
       ageGroup,
@@ -55,7 +103,7 @@ export function PatientsContent() {
       status,
     });
     return sortPatients(list, sortKey, sortDesc);
-  }, [ageGroup, gender, lastVisit, searchTerm, sortDesc, sortKey, status]);
+  }, [ageGroup, gender, lastVisit, patients, searchTerm, sortDesc, sortKey, status]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ROWS_PER_PAGE));
   const currentPage = Math.min(page, totalPages);
@@ -63,7 +111,7 @@ export function PatientsContent() {
   const pageItems = filtered.slice(startIdx, startIdx + ROWS_PER_PAGE);
 
   const selectedPatient =
-    PANEL_PATIENTS.find((p) => p.id === selectedPatientId) ?? null;
+    patients.find((p) => p.id === selectedPatientId) ?? null;
 
   useEffect(() => setPage(1), [searchTerm, gender, ageGroup, lastVisit, status]);
 
@@ -107,7 +155,7 @@ export function PatientsContent() {
         "Status",
       ],
       ...filtered.map((p) => [
-        p.id,
+        p.displayId ?? p.id,
         p.name,
         String(p.age),
         p.gender,
@@ -165,7 +213,7 @@ export function PatientsContent() {
           </div>
         </section>
 
-        <KpiRow />
+        <KpiRow stats={stats} loading={loading} />
 
         <section className="flex flex-col rounded-md border border-outline bg-surface-container">
           <div className="flex flex-col gap-gutter-md border-b border-outline p-gutter-md lg:flex-row lg:items-center lg:justify-between">
@@ -243,7 +291,11 @@ export function PatientsContent() {
             </span>
           </div>
 
-          {filtered.length === 0 ? (
+          {loadError ? (
+            <LoadErrorState message={loadError} onRetry={() => void loadPatients()} />
+          ) : loading ? (
+            <LoadingState />
+          ) : filtered.length === 0 ? (
             <EmptyState onClear={clearFilters} />
           ) : (
             <>
@@ -278,27 +330,42 @@ export function PatientsContent() {
   );
 }
 
-function KpiRow() {
+function formatKpi(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+function KpiRow({
+  stats,
+  loading,
+}: {
+  stats: DoctorPatientStatsApi;
+  loading: boolean;
+}) {
+  const monthLabel = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    year: "numeric",
+  }).format(new Date());
+
   const kpis = [
     {
       label: "Total Patients",
-      value: "1,248",
-      hint: "+18 this mo",
-      hintClass: "bg-secondary-container text-on-secondary-container",
+      value: formatKpi(stats.totalPatients),
+      hint: "From clinic bookings",
+      hintClass: "text-on-surface-variant",
       icon: Users,
       iconClass: "bg-primary-container text-on-primary-container",
     },
     {
       label: "New This Month",
-      value: "42",
-      hint: "Dec 2026",
+      value: formatKpi(stats.newThisMonth),
+      hint: monthLabel,
       hintClass: "text-on-surface-variant",
       icon: UserPlus,
       iconClass: "bg-secondary-container text-on-secondary-container",
     },
     {
       label: "Active Patients",
-      value: "864",
+      value: formatKpi(stats.activePatients),
       hint: "Visited ≤ 90d",
       hintClass: "text-on-surface-variant",
       icon: HeartPulse,
@@ -306,8 +373,8 @@ function KpiRow() {
     },
     {
       label: "Follow-ups Due",
-      value: "19",
-      hint: "Next 14 days",
+      value: formatKpi(stats.followUpsDue),
+      hint: "Upcoming / recall",
       hintClass: "bg-warning-container text-on-warning-container",
       icon: CalendarCheck,
       iconClass: "bg-warning-container text-on-warning-container",
@@ -336,7 +403,7 @@ function KpiRow() {
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-display-md font-semibold text-on-surface tabular-nums">
-              {kpi.value}
+              {loading ? "—" : kpi.value}
             </span>
             <span
               className={`text-label-sm font-semibold whitespace-nowrap tabular-nums ${kpi.hintClass.includes("bg-") ? `inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${kpi.hintClass}` : `text-body-sm ${kpi.hintClass}`}`}
@@ -449,7 +516,7 @@ function PatientTable({
                 <PatientCell patient={patient} />
               </td>
               <td className="px-gutter-md py-3 font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-on-surface-variant tabular-nums">
-                {patient.id}
+                {patient.displayId ?? patient.id}
               </td>
               <td className="px-gutter-md py-3 text-body-sm text-on-surface tabular-nums">
                 {patient.age} yrs · {patient.gender}
@@ -520,10 +587,47 @@ function PatientMobileList({
             <PatientStatusBadge status={patient.status} />
           </div>
           <p className="font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-on-surface-variant">
-            {patient.id} · Last visit {patient.lastVisitLabel}
+            {patient.displayId ?? patient.id} · Last visit {patient.lastVisitLabel}
           </p>
         </button>
       ))}
+    </div>
+  );
+}
+
+function LoadingState() {
+  return (
+    <div className="flex flex-col items-center justify-center gap-gutter-sm px-gutter-md py-16 text-center">
+      <Loader2
+        className="h-8 w-8 animate-spin text-primary"
+        aria-hidden
+      />
+      <p className="text-body-sm text-on-surface-variant">Loading patients…</p>
+    </div>
+  );
+}
+
+function LoadErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-gutter-sm px-gutter-md py-12 text-center">
+      <h2 className="text-title-md font-semibold text-on-surface">
+        Could not load patients
+      </h2>
+      <p className="max-w-md text-body-sm text-on-surface-variant">{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-2 inline-flex items-center gap-1.5 rounded border border-outline bg-surface-container px-3.5 py-2 text-label-lg font-medium text-on-surface hover:bg-surface-container-low"
+      >
+        <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+        Retry
+      </button>
     </div>
   );
 }
