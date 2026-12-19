@@ -152,7 +152,10 @@ export function enrichPanelAppointmentFromDetail(
   };
 }
 
-export function mapMedicalDocumentUrls(urls: string[]): AppointmentDocument[] {
+function mapDocumentUrls(
+  urls: string[],
+  sharedByLabel: string,
+): AppointmentDocument[] {
   return urls
     .map((raw) => raw.trim())
     .filter(Boolean)
@@ -165,11 +168,21 @@ export function mapMedicalDocumentUrls(urls: string[]): AppointmentDocument[] {
       return {
         id: `doc-${index + 1}`,
         name: fileName,
-        meta: `${isPdf ? "PDF" : isImage ? "Image" : "File"} · Shared by patient`,
+        meta: `${isPdf ? "PDF" : isImage ? "Image" : "File"} · ${sharedByLabel}`,
         variant: isImage && !isPdf ? ("image" as const) : ("pdf" as const),
         url,
       };
     });
+}
+
+export function mapMedicalDocumentUrls(urls: string[]): AppointmentDocument[] {
+  return mapDocumentUrls(urls, "Shared by patient");
+}
+
+export function mapPrescriptionDocumentUrls(
+  urls: string[],
+): AppointmentDocument[] {
+  return mapDocumentUrls(urls, "Prescription for patient");
 }
 
 export function mapDetailToAppointmentDetail(
@@ -178,6 +191,9 @@ export function mapDetailToAppointmentDetail(
   const workflowStatus = mapApiStatusToWorkflow(detail.status);
   const fee = formatInrFee(detail.consultationFeeInr);
   const documents = mapMedicalDocumentUrls(detail.medicalDocumentUrls ?? []);
+  const prescriptionDocuments = mapPrescriptionDocumentUrls(
+    detail.prescriptionDocumentUrls ?? [],
+  );
 
   return {
     aptId: detail.bookingId || detail.id,
@@ -207,6 +223,8 @@ export function mapDetailToAppointmentDetail(
     medications: "Not provided at booking.",
     previousAppointment: "—",
     documents,
+    doctorCompletionNotes: detail.doctorCompletionNotes?.trim() ?? "",
+    prescriptionDocuments,
     paymentMethod: "Online",
     transactionRef: detail.bookingId,
   };

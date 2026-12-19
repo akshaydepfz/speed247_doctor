@@ -42,6 +42,8 @@ export type AppointmentDetail = {
   medications: string;
   previousAppointment: string;
   documents: AppointmentDocument[];
+  doctorCompletionNotes: string;
+  prescriptionDocuments: AppointmentDocument[];
   paymentMethod: string;
   transactionRef: string;
 };
@@ -145,6 +147,8 @@ function buildDetailFromList(item: PanelAppointment): AppointmentDetail {
     medications: "Current medications on file.",
     previousAppointment: "Prior visits available in chart.",
     documents: [],
+    doctorCompletionNotes: "",
+    prescriptionDocuments: [],
     paymentMethod: "Card on file",
     transactionRef: "TXN-0000000",
     ...override,

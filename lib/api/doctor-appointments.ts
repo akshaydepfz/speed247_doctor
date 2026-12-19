@@ -56,6 +56,8 @@ export type DoctorAppointmentDetailApi = {
   inProgressAt?: string | null;
   completedAt?: string | null;
   noShowAt?: string | null;
+  doctorCompletionNotes?: string;
+  prescriptionDocumentUrls?: string[];
   timeline: DoctorAppointmentTimelineStepApi[];
 };
 
@@ -122,6 +124,13 @@ function parseDetailEnvelope(body: unknown): DoctorAppointmentDetailApi | null {
     consultationFeeInr: Number(raw.consultationFeeInr) || 0,
     medicalDocumentUrls: Array.isArray(docs)
       ? docs.map((entry) => String(entry))
+      : [],
+    doctorCompletionNotes:
+      raw.doctorCompletionNotes?.toString().trim() || undefined,
+    prescriptionDocumentUrls: Array.isArray(raw.prescriptionDocumentUrls)
+      ? raw.prescriptionDocumentUrls
+          .map((entry) => String(entry).trim())
+          .filter(Boolean)
       : [],
     createdAt: raw.createdAt?.toString() ?? new Date().toISOString(),
     updatedAt: raw.updatedAt?.toString() ?? new Date().toISOString(),
@@ -378,10 +387,16 @@ export type DoctorAppointmentStatusApi =
   | "cancelled"
   | "no_show";
 
+export type DoctorAppointmentStatusOptions = {
+  reason?: string;
+  doctorCompletionNotes?: string;
+  prescriptionDocumentUrls?: string[];
+};
+
 export async function updateDoctorAppointmentStatus(
   appointmentId: string,
   status: DoctorAppointmentStatusApi,
-  reason?: string,
+  options?: DoctorAppointmentStatusOptions,
 ): Promise<DoctorAppointmentsResult<DoctorAppointmentDetailApi>> {
   const url = appointmentItemUrl(appointmentId);
   if (!url) {
@@ -397,7 +412,12 @@ export async function updateDoctorAppointmentStatus(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         status,
-        reason: reason?.trim() || undefined,
+        reason: options?.reason?.trim() || undefined,
+        doctorCompletionNotes:
+          options?.doctorCompletionNotes?.trim() || undefined,
+        prescriptionDocumentUrls:
+          options?.prescriptionDocumentUrls?.filter((url) => url.trim()) ??
+          undefined,
       }),
     });
     if (response.status === 404) {

@@ -71,6 +71,9 @@ function mapDocumentTypeToPurpose(documentType: string): string {
   ) {
     return "doctor_profile_photo";
   }
+  if (documentType === "appointment_prescription") {
+    return "appointment_prescription_document";
+  }
   return "doctor_registration_document";
 }
 

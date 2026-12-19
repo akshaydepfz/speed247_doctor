@@ -39,6 +39,7 @@ import {
   WORKFLOW_STATUS_DESCRIPTIONS,
   type AppointmentWorkflowStatus,
 } from "@/lib/dashboard/appointment-workflow";
+import { AppointmentCompletionDialog } from "./appointment-completion-dialog";
 import { WorkflowStatusBadge } from "./workflow-status-badge";
 
 type StatusAction =
@@ -168,8 +169,20 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
 
   const actions = getStatusActions(workflowStatus);
 
+  function applyDetailFromApi(
+    data: Parameters<typeof mapDetailToAppointmentDetail>[0],
+    label: string,
+  ) {
+    const workflow = mapApiStatusToWorkflow(data.status);
+    setDetail(mapDetailToAppointmentDetail(data));
+    setWorkflowStatus(workflow);
+    setTimeline(buildTimelineFromAppointmentDetail(data));
+    setPendingStatus(null);
+    setToastMessage(`Appointment status updated to ${label}.`);
+  }
+
   async function confirmStatusUpdate() {
-    if (!pendingStatus) return;
+    if (!pendingStatus || pendingStatus === "Completed") return;
     if (!appointmentUuid) {
       setWorkflowStatus(pendingStatus);
       setDetail((current) =>
@@ -205,12 +218,49 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
       return;
     }
 
-    const workflow = mapApiStatusToWorkflow(result.data.status);
-    setDetail(mapDetailToAppointmentDetail(result.data));
-    setWorkflowStatus(workflow);
-    setTimeline(buildTimelineFromAppointmentDetail(result.data));
-    setPendingStatus(null);
-    setToastMessage(`Appointment status updated to ${pendingStatus}.`);
+    applyDetailFromApi(result.data, pendingStatus);
+  }
+
+  async function submitCompletion(payload: {
+    doctorCompletionNotes: string;
+    prescriptionDocumentUrls: string[];
+  }) {
+    if (!appointmentUuid) {
+      setWorkflowStatus("Completed");
+      setDetail((current) =>
+        current
+          ? {
+              ...current,
+              workflowStatus: "Completed",
+              doctorCompletionNotes: payload.doctorCompletionNotes,
+            }
+          : current,
+      );
+      setTimeline(timelineForWorkflow("Completed").map((step) => ({
+        id: step.id,
+        title: step.title,
+        time: step.time,
+        complete: step.complete,
+      })));
+      setPendingStatus(null);
+      setToastMessage("Appointment marked as Completed.");
+      return;
+    }
+
+    setStatusUpdating(true);
+    const result = await updateDoctorAppointmentStatus(
+      appointmentUuid,
+      "completed",
+      payload,
+    );
+    setStatusUpdating(false);
+
+    if (result.kind !== "success") {
+      setToastMessage(result.message);
+      return;
+    }
+
+    applyDetailFromApi(result.data, "Completed");
   }
 
   return (
@@ -270,6 +320,7 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
             <ReasonSection detail={detail} />
             <MedicalSection detail={detail} />
             <DocumentsSection detail={detail} />
+            <VisitSummarySection detail={detail} workflowStatus={workflowStatus} />
             <TimelineSection timeline={timeline} />
           </div>
 
@@ -322,7 +373,15 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
         </div>
       </main>
 
-      {pendingStatus ? (
+      {pendingStatus === "Completed" ? (
+        <AppointmentCompletionDialog
+          submitting={statusUpdating}
+          onClose={() => setPendingStatus(null)}
+          onSubmit={submitCompletion}
+        />
+      ) : null}
+
+      {pendingStatus && pendingStatus !== "Completed" ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-dark-teal/40 p-gutter-md">
           <div
             role="dialog"
@@ -594,6 +653,76 @@ function MedicalSection({
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+function VisitSummarySection({
+  detail,
+  workflowStatus,
+}: {
+  detail: NonNullable<ReturnType<typeof getAppointmentDetail>>;
+  workflowStatus: AppointmentWorkflowStatus;
+}) {
+  if (workflowStatus !== "Completed") return null;
+
+  const notes = detail.doctorCompletionNotes.trim();
+  const prescriptions = detail.prescriptionDocuments;
+  if (!notes && prescriptions.length === 0) return null;
+
+  return (
+    <section className="flex flex-col gap-gutter-md rounded-md border border-outline-strong bg-secondary-container/30 p-gutter-lg">
+      <header className="flex items-center justify-between border-b border-outline pb-gutter-sm">
+        <h2 className="text-headline-md font-semibold text-on-surface">
+          Visit summary for patient
+        </h2>
+        <CheckCircle2 className="h-5 w-5 text-secondary" aria-hidden />
+      </header>
+      {notes ? (
+        <div className="rounded border border-outline bg-surface-container p-gutter-md">
+          <h3 className="mb-1 text-label-sm font-semibold text-on-surface-variant">
+            Doctor notes
+          </h3>
+          <p className="whitespace-pre-wrap text-body-md text-on-surface">{notes}</p>
+        </div>
+      ) : null}
+      {prescriptions.length > 0 ? (
+        <div className="flex flex-col gap-gutter-sm">
+          <h3 className="text-label-sm font-semibold text-on-surface-variant">
+            Prescriptions
+          </h3>
+          <ul className="divide-y divide-outline rounded border border-outline bg-surface-container">
+            {prescriptions.map((doc) => (
+              <li
+                key={doc.id}
+                className="flex flex-col justify-between gap-gutter-sm px-3 py-3 sm:flex-row sm:items-center"
+              >
+                <div className="flex min-w-0 items-center gap-gutter-sm">
+                  <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+                  <div className="min-w-0">
+                    <div className="truncate text-label-lg font-medium text-on-surface">
+                      {doc.name}
+                    </div>
+                    <div className="text-body-sm text-on-surface-variant">
+                      {doc.meta}
+                    </div>
+                  </div>
+                </div>
+                {doc.url ? (
+                  <a
+                    href={doc.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded border border-outline bg-surface-container px-2.5 py-1 text-label-sm font-semibold text-primary hover:bg-surface-container-low"
+                  >
+                    Open
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }
