@@ -41,6 +41,13 @@ export function getDoctorRegistrationStatusUrl(): string | undefined {
   );
 }
 
+export function getDoctorScheduleUrl(): string | undefined {
+  return resolveOptionalPathOverride(
+    process.env.NEXT_PUBLIC_DOCTOR_SCHEDULE_URL,
+    "/api/v1/doctor/schedule",
+  );
+}
+
 export function isDoctorApiConfigured(): boolean {
   return isApiBaseConfigured();
 }

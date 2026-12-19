@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   CalendarCheck,
   CalendarOff,
@@ -14,7 +14,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  BOOKED_SLOT_SAMPLE,
   buildLeaveDuration,
   buildLeaveLabel,
   computeScheduleSummary,
@@ -31,6 +30,11 @@ import {
   type SlotSettings,
   type WeeklyDaySchedule,
 } from "@/lib/dashboard/mock-schedule-data";
+import {
+  fetchDoctorSchedule,
+  mergeLeaveRecordFromModal,
+  saveDoctorSchedule,
+} from "@/lib/api/doctor-schedule";
 
 export function ScheduleContent() {
   const [weeklySchedule, setWeeklySchedule] = useState(
@@ -43,11 +47,55 @@ export function ScheduleContent() {
   const [leaveRecords, setLeaveRecords] = useState<LeaveRecord[]>(
     DEFAULT_LEAVE_RECORDS,
   );
+  const [bookedSlots, setBookedSlots] = useState<Record<string, string>>({});
+  const [publishedAt, setPublishedAt] = useState<string | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [hasUnsaved, setHasUnsaved] = useState(false);
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [clinicModalOpen, setClinicModalOpen] = useState(false);
   const [deleteLeaveId, setDeleteLeaveId] = useState<number | null>(null);
+
+  const applySchedulePayload = useCallback(
+    (data: {
+      weeklySchedule: WeeklyDaySchedule[];
+      slotSettings: SlotSettings;
+      clinicInfo: ClinicInfo;
+      leaveRecords: LeaveRecord[];
+      bookedSlots: Record<string, string>;
+      publishedAt?: string | null;
+    }) => {
+      setWeeklySchedule(data.weeklySchedule);
+      setSlotSettings(data.slotSettings);
+      setClinicInfo(data.clinicInfo);
+      setLeaveRecords(data.leaveRecords);
+      setBookedSlots(data.bookedSlots);
+      setPublishedAt(data.publishedAt ?? null);
+    },
+    [],
+  );
+
+  const loadSchedule = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    const result = await fetchDoctorSchedule();
+    if (result.kind === "success") {
+      applySchedulePayload(result.data);
+      setHasUnsaved(false);
+      setLoading(false);
+      return;
+    }
+    setLoadError(result.message);
+    setLoading(false);
+  }, [applySchedulePayload]);
+
+  useEffect(() => {
+    void loadSchedule();
+  }, [loadSchedule]);
 
   const scheduleValid = useMemo(
     () => validateWeeklySchedule(weeklySchedule),
@@ -68,8 +116,22 @@ export function ScheduleContent() {
     setHasUnsaved(true);
   }
 
-  function saveSchedule() {
-    if (!scheduleValid) return;
+  async function saveSchedule() {
+    if (!scheduleValid || saving) return;
+    setSaving(true);
+    setSaveError(null);
+    const result = await saveDoctorSchedule({
+      weeklySchedule,
+      slotSettings,
+      clinicInfo,
+      leaveRecords,
+    });
+    setSaving(false);
+    if (result.kind !== "success") {
+      setSaveError(result.message);
+      return;
+    }
+    applySchedulePayload(result.data);
     setHasUnsaved(false);
   }
 
@@ -141,7 +203,7 @@ export function ScheduleContent() {
     const id = leaveRecords.reduce((max, item) => Math.max(max, item.id), 0) + 1;
     setLeaveRecords((items) => [
       ...items,
-      { ...record, id, status: "Approved" as const },
+      mergeLeaveRecordFromModal(record, id),
     ]);
     markUnsaved();
   }
@@ -153,14 +215,40 @@ export function ScheduleContent() {
     markUnsaved();
   }
 
+  if (loading) {
+    return (
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
+        <ScheduleLoadingState />
+      </main>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
+        <ScheduleErrorState message={loadError} onRetry={() => void loadSchedule()} />
+      </main>
+    );
+  }
+
   return (
     <>
       <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
         <ScheduleHeader
           hasUnsaved={hasUnsaved}
-          onSave={saveSchedule}
-          saveDisabled={!scheduleValid}
+          publishedAt={publishedAt}
+          onSave={() => void saveSchedule()}
+          saveDisabled={!scheduleValid || saving}
+          saving={saving}
         />
+        {saveError ? (
+          <div
+            role="alert"
+            className="rounded-md border border-error/30 bg-error-container px-gutter-md py-3 text-body-sm text-on-error-container"
+          >
+            {saveError}
+          </div>
+        ) : null}
 
         <SummaryRow summary={summary} />
 
@@ -186,7 +274,7 @@ export function ScheduleContent() {
           />
         </div>
 
-        <CalendarPreviewSection days={weeklySchedule} />
+        <CalendarPreviewSection days={weeklySchedule} bookedSlots={bookedSlots} />
 
         <LeaveSection
           records={leaveRecords}
@@ -227,14 +315,59 @@ export function ScheduleContent() {
   );
 }
 
+function ScheduleLoadingState() {
+  return (
+    <div className="flex flex-col gap-gutter-md">
+      <div className="h-10 w-72 animate-pulse rounded bg-surface-container-high" />
+      <div className="grid grid-cols-1 gap-gutter-md sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div
+            key={index}
+            className="h-28 animate-pulse rounded-md border border-outline bg-surface-container"
+          />
+        ))}
+      </div>
+      <div className="h-96 animate-pulse rounded-md border border-outline bg-surface-container" />
+    </div>
+  );
+}
+
+function ScheduleErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <section className="flex flex-col items-start gap-gutter-md rounded-md border border-outline bg-surface-container p-gutter-lg">
+      <h1 className="text-headline-md font-semibold text-on-surface">
+        Schedule & Availability
+      </h1>
+      <p className="text-body-md text-on-surface-variant">{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="rounded bg-primary px-4 py-2 text-label-lg font-medium text-on-primary hover:bg-dark-teal"
+      >
+        Retry
+      </button>
+    </section>
+  );
+}
+
 function ScheduleHeader({
   hasUnsaved,
+  publishedAt,
   onSave,
   saveDisabled,
+  saving,
 }: {
   hasUnsaved: boolean;
+  publishedAt: string | null;
   onSave: () => void;
   saveDisabled: boolean;
+  saving: boolean;
 }) {
   return (
     <section className="flex flex-col gap-gutter-md md:flex-row md:items-center md:justify-between">
@@ -247,10 +380,16 @@ function ScheduleHeader({
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-gutter-sm">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-success-container px-2.5 py-1 text-label-sm font-semibold text-on-success-container">
-          <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden />
-          Published
-        </span>
+        {publishedAt && !hasUnsaved ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-success-container px-2.5 py-1 text-label-sm font-semibold text-on-success-container">
+            <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden />
+            Published
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-high px-2.5 py-1 text-label-sm font-semibold text-on-surface-variant">
+            Draft
+          </span>
+        )}
         {hasUnsaved ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-container px-2.5 py-1 text-label-sm font-semibold text-on-warning-container">
             Unsaved Changes
@@ -263,7 +402,7 @@ function ScheduleHeader({
           className="inline-flex items-center gap-gutter-sm rounded bg-primary px-4 py-2.5 text-label-lg font-medium text-on-primary hover:bg-dark-teal disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Save className="h-4 w-4" aria-hidden />
-          Save Changes
+          {saving ? "Saving…" : "Save Changes"}
         </button>
       </div>
     </section>
@@ -765,7 +904,13 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function CalendarPreviewSection({ days }: { days: WeeklyDaySchedule[] }) {
+function CalendarPreviewSection({
+  days,
+  bookedSlots,
+}: {
+  days: WeeklyDaySchedule[];
+  bookedSlots: Record<string, string>;
+}) {
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-outline bg-surface-container">
       <div className="flex flex-col gap-2 border-b border-outline p-gutter-md sm:flex-row sm:items-center sm:justify-between lg:px-gutter-lg">
@@ -780,7 +925,7 @@ function CalendarPreviewSection({ days }: { days: WeeklyDaySchedule[] }) {
         <Legend />
       </div>
       <div className="overflow-x-auto">
-        <CalendarGrid days={days} />
+        <CalendarGrid days={days} bookedSlots={bookedSlots} />
       </div>
     </section>
   );
@@ -813,7 +958,13 @@ function Legend() {
   );
 }
 
-function CalendarGrid({ days }: { days: WeeklyDaySchedule[] }) {
+function CalendarGrid({
+  days,
+  bookedSlots,
+}: {
+  days: WeeklyDaySchedule[];
+  bookedSlots: Record<string, string>;
+}) {
   return (
     <div className="grid min-w-[820px] grid-cols-8 divide-x divide-outline">
       <div className="bg-surface-container-low">
@@ -831,7 +982,12 @@ function CalendarGrid({ days }: { days: WeeklyDaySchedule[] }) {
             <span>{day.enabled ? "Open" : "Off"}</span>
           </div>
           {SCHEDULE_TIME_SLOTS.map((slot) => (
-            <SlotCell key={`${day.short}-${slot}`} day={day} slot={slot} />
+            <SlotCell
+              key={`${day.short}-${slot}`}
+              day={day}
+              slot={slot}
+              bookedSlots={bookedSlots}
+            />
           ))}
         </div>
       ))}
@@ -855,7 +1011,15 @@ function TimeColumnRow({ slot }: { slot: string }) {
   );
 }
 
-function SlotCell({ day, slot }: { day: WeeklyDaySchedule; slot: string }) {
+function SlotCell({
+  day,
+  slot,
+  bookedSlots,
+}: {
+  day: WeeklyDaySchedule;
+  slot: string;
+  bookedSlots: Record<string, string>;
+}) {
   const closedClass = "h-14 border-b border-outline bg-surface-container-low/60 p-1";
 
   if (!day.enabled) {
@@ -886,7 +1050,7 @@ function SlotCell({ day, slot }: { day: WeeklyDaySchedule; slot: string }) {
     );
   }
 
-  const booked = BOOKED_SLOT_SAMPLE[`${day.short}-${slot}`];
+  const booked = bookedSlots[`${day.short}-${slot}`];
   if (booked) {
     return (
       <div className="h-14 border-b border-outline p-1">
