@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  confirmDoctorAppointment,
   fetchDoctorAppointmentDetail,
   updateDoctorAppointmentStatus,
   type DoctorAppointmentTimelineStepApi,
@@ -94,9 +95,19 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
       const result = await fetchDoctorAppointmentDetail(aptId);
       if (cancelled) return;
       if (result.kind === "success") {
+        const workflow = mapApiStatusToWorkflow(result.data.status);
         setDetail(mapDetailToAppointmentDetail(result.data));
-        setWorkflowStatus(mapApiStatusToWorkflow(result.data.status));
-        setTimeline(result.data.timeline);
+        setWorkflowStatus(workflow);
+        setTimeline(
+          result.data.timeline.length > 0
+            ? result.data.timeline
+            : timelineForWorkflow(workflow).map((step) => ({
+                id: step.id,
+                title: step.title,
+                time: step.time,
+                complete: step.complete,
+              })),
+        );
         setAppointmentUuid(result.data.id);
         setLoading(false);
         return;
@@ -190,10 +201,10 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
     }
 
     setStatusUpdating(true);
-    const result = await updateDoctorAppointmentStatus(
-      appointmentUuid,
-      apiStatus,
-    );
+    const result =
+      workflowStatus === "Pending" && pendingStatus === "Confirmed"
+        ? await confirmDoctorAppointment(appointmentUuid)
+        : await updateDoctorAppointmentStatus(appointmentUuid, apiStatus);
     setStatusUpdating(false);
 
     if (result.kind !== "success") {
@@ -202,9 +213,19 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
       return;
     }
 
+    const workflow = mapApiStatusToWorkflow(result.data.status);
     setDetail(mapDetailToAppointmentDetail(result.data));
-    setWorkflowStatus(mapApiStatusToWorkflow(result.data.status));
-    setTimeline(result.data.timeline);
+    setWorkflowStatus(workflow);
+    setTimeline(
+      result.data.timeline.length > 0
+        ? result.data.timeline
+        : timelineForWorkflow(workflow).map((step) => ({
+            id: step.id,
+            title: step.title,
+            time: step.time,
+            complete: step.complete,
+          })),
+    );
     setPendingStatus(null);
     setToastMessage(`Appointment status updated to ${pendingStatus}.`);
   }

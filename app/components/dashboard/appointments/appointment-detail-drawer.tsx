@@ -8,10 +8,12 @@ import { AppointmentStatusBadge } from "../appointment-status-badge";
 type AppointmentDetailDrawerProps = {
   appointment: PanelAppointment | null;
   showCancelConfirm: boolean;
+  primaryLoading?: boolean;
   onClose: () => void;
   onRequestCancel: () => void;
   onAbortCancel: () => void;
   onConfirmCancel: () => void;
+  onPrimaryAction: (appointment: PanelAppointment) => void;
 };
 
 function getPrimaryAction(status: PanelAppointment["status"]): {
@@ -33,10 +35,12 @@ function getPrimaryAction(status: PanelAppointment["status"]): {
 export function AppointmentDetailDrawer({
   appointment,
   showCancelConfirm,
+  primaryLoading = false,
   onClose,
   onRequestCancel,
   onAbortCancel,
   onConfirmCancel,
+  onPrimaryAction,
 }: AppointmentDetailDrawerProps) {
   if (!appointment) return null;
 
@@ -211,17 +215,18 @@ export function AppointmentDetailDrawer({
           </div>
           <div className="flex items-center gap-gutter-sm">
             <Link
-              href={`/appointments/${encodeURIComponent(appointment.aptId)}`}
+              href={`/appointments/${encodeURIComponent(appointment.id)}`}
               className="rounded border border-outline bg-surface-container px-3 py-2 text-label-sm font-medium text-primary hover:bg-surface-container-low"
             >
               Full Details
             </Link>
             <button
               type="button"
-              disabled={primary.disabled}
+              disabled={primary.disabled || primaryLoading}
+              onClick={() => onPrimaryAction(appointment)}
               className="rounded bg-primary px-4 py-2 text-label-lg font-medium text-on-primary transition-colors hover:bg-dark-teal disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {primary.label}
+              {primaryLoading ? "Please wait…" : primary.label}
             </button>
           </div>
         </footer>

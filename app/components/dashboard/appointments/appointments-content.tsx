@@ -16,8 +16,13 @@ import {
   Search,
   Video,
 } from "lucide-react";
-import { fetchDoctorAppointments } from "@/lib/api/doctor-appointments";
-import { mapSummaryToPanelAppointment } from "@/lib/dashboard/doctor-appointment-mapper";
+import {
+  confirmDoctorAppointment,
+  fetchDoctorAppointments,
+} from "@/lib/api/doctor-appointments";
+import {
+  mapSummaryToPanelAppointment,
+} from "@/lib/dashboard/doctor-appointment-mapper";
 import {
   APPOINTMENT_STATUS_TABS,
   filterAppointments,
@@ -37,6 +42,8 @@ export function AppointmentsContent() {
     useState<PanelAppointment[]>(PANEL_APPOINTMENTS);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [primaryActionLoading, setPrimaryActionLoading] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AppointmentStatusTab>("All");
   const [patientSearch, setPatientSearch] = useState("");
   const [dateRange, setDateRange] = useState<"all" | "today" | "upcoming">(
@@ -72,7 +79,9 @@ export function AppointmentsContent() {
   const pageItems = filtered.slice(startIdx, startIdx + rowsPerPage);
 
   const selectedAppointment =
-    appointments.find((item) => item.aptId === selectedAptId) ?? null;
+    appointments.find(
+      (item) => item.aptId === selectedAptId || item.id === selectedAptId,
+    ) ?? null;
 
   useEffect(() => {
     let cancelled = false;
@@ -133,12 +142,32 @@ export function AppointmentsContent() {
     if (!selectedAptId) return;
     setAppointments((items) =>
       items.map((item) =>
-        item.aptId === selectedAptId
+        item.aptId === selectedAptId || item.id === selectedAptId
           ? { ...item, status: "Cancelled", payment: "Refunded · $0.00" }
           : item,
       ),
     );
     setShowCancelConfirm(false);
+  }
+
+  async function handlePrimaryAction(appointment: PanelAppointment) {
+    if (appointment.status !== "Pending") return;
+    setPrimaryActionLoading(true);
+    setActionMessage(null);
+    const result = await confirmDoctorAppointment(appointment.id);
+    setPrimaryActionLoading(false);
+    if (result.kind !== "success") {
+      setActionMessage(result.message);
+      return;
+    }
+    setAppointments((items) =>
+      items.map((item) =>
+        item.id === appointment.id
+          ? { ...item, status: "Confirmed" as const }
+          : item,
+      ),
+    );
+    setActionMessage("Appointment confirmed.");
   }
 
   return (
@@ -155,6 +184,11 @@ export function AppointmentsContent() {
             {loadError ? (
               <p className="text-body-sm text-error" role="alert">
                 {loadError}
+              </p>
+            ) : null}
+            {actionMessage ? (
+              <p className="text-body-sm text-secondary" role="status">
+                {actionMessage}
               </p>
             ) : null}
             {loading ? (
@@ -578,10 +612,12 @@ export function AppointmentsContent() {
         <AppointmentDetailDrawer
           appointment={selectedAppointment}
           showCancelConfirm={showCancelConfirm}
+          primaryLoading={primaryActionLoading}
           onClose={closeDrawer}
           onRequestCancel={() => setShowCancelConfirm(true)}
           onAbortCancel={() => setShowCancelConfirm(false)}
           onConfirmCancel={handleConfirmCancel}
+          onPrimaryAction={(item) => void handlePrimaryAction(item)}
         />
       ) : null}
     </>

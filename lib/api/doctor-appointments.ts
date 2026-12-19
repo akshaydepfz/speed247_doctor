@@ -90,27 +90,115 @@ function parseListEnvelope(body: unknown): DoctorAppointmentSummaryApi[] | null 
 }
 
 function parseDetailEnvelope(body: unknown): DoctorAppointmentDetailApi | null {
-  const envelope = body as { data?: DoctorAppointmentDetailApi };
-  if (!envelope?.data?.id) return null;
+  const envelope = body as { data?: Record<string, unknown> };
+  const raw = envelope?.data;
+  if (!raw || typeof raw !== "object") return null;
+
+  const id = raw.id?.toString();
+  if (!id) return null;
+
+  const docs = raw.medicalDocumentUrls;
+  const timeline = raw.timeline;
+
   return {
-    ...envelope.data,
-    medicalDocumentUrls: envelope.data.medicalDocumentUrls ?? [],
-    timeline: envelope.data.timeline ?? [],
+    ...(raw as unknown as DoctorAppointmentDetailApi),
+    id,
+    bookingId: raw.bookingId?.toString() ?? "",
+    status: raw.status?.toString() ?? "pending",
+    consultType: raw.consultType?.toString() ?? "in_clinic",
+    appointmentDate: raw.appointmentDate?.toString() ?? "",
+    appointmentTimeLabel: raw.appointmentTimeLabel?.toString() ?? "",
+    slotStartTime: raw.slotStartTime?.toString() ?? "",
+    doctorId: raw.doctorId?.toString() ?? "",
+    doctorName: raw.doctorName?.toString() ?? "",
+    clinicName: raw.clinicName?.toString() ?? "",
+    clinicAddress: raw.clinicAddress?.toString() ?? "",
+    patientFullName: raw.patientFullName?.toString() ?? "",
+    patientDateOfBirth: raw.patientDateOfBirth?.toString() ?? "",
+    patientGender: raw.patientGender?.toString() ?? "",
+    patientMobile: raw.patientMobile?.toString() ?? "",
+    consultationFeeInr: Number(raw.consultationFeeInr) || 0,
+    medicalDocumentUrls: Array.isArray(docs)
+      ? docs.map((entry) => String(entry))
+      : [],
+    createdAt: raw.createdAt?.toString() ?? new Date().toISOString(),
+    updatedAt: raw.updatedAt?.toString() ?? new Date().toISOString(),
+    timeline: Array.isArray(timeline)
+      ? timeline.map((step) => {
+          const row = step as Record<string, unknown>;
+          return {
+            id: row.id?.toString() ?? "",
+            title: row.title?.toString() ?? "",
+            time: row.time?.toString() ?? "",
+            complete: Boolean(row.complete),
+          };
+        })
+      : [],
   };
 }
 
 async function readErrorMessage(response: Response): Promise<string> {
+  const statusHint = ` (HTTP ${response.status})`;
   try {
     const body = (await response.json()) as {
       message?: string;
       error?: { message?: string };
     };
-    if (body.error?.message) return body.error.message;
-    if (body.message) return body.message;
+    if (body.error?.message) return body.error.message + statusHint;
+    if (body.message) return body.message + statusHint;
   } catch {
     /* default */
   }
-  return "Request failed.";
+  return `Request failed${statusHint}.`;
+}
+
+function matchAppointmentId(
+  item: DoctorAppointmentSummaryApi,
+  appointmentId: string,
+): boolean {
+  const needle = appointmentId.trim();
+  return item.id === needle || item.bookingId === needle;
+}
+
+export function buildDetailFromSummary(
+  item: DoctorAppointmentSummaryApi,
+): DoctorAppointmentDetailApi {
+  return {
+    id: item.id,
+    bookingId: item.bookingId,
+    status: item.status,
+    consultType: item.consultType,
+    appointmentDate: item.appointmentDate,
+    appointmentTimeLabel: item.appointmentTimeLabel,
+    slotStartTime: "",
+    doctorId: "",
+    doctorName: item.doctorName,
+    doctorSpecialty: item.doctorSpecialty,
+    clinicName: item.clinicName,
+    clinicAddress: item.clinicName,
+    patientFullName: item.patientFullName,
+    patientDateOfBirth: "",
+    patientGender: "",
+    patientMobile: "",
+    consultationFeeInr: item.consultationFeeInr,
+    patientNotes: "",
+    medicalDocumentUrls: [],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    confirmedAt: item.confirmedAt,
+    timeline: [],
+  };
+}
+
+async function loadDetailFromList(
+  appointmentId: string,
+): Promise<DoctorAppointmentDetailApi | null> {
+  const listResult = await fetchDoctorAppointments();
+  if (listResult.kind !== "success") return null;
+  const match = listResult.data.find((item) =>
+    matchAppointmentId(item, appointmentId),
+  );
+  return match ? buildDetailFromSummary(match) : null;
 }
 
 export async function fetchDoctorAppointments(
@@ -182,10 +270,76 @@ export async function fetchDoctorAppointmentDetail(
         message: await readErrorMessage(response),
       };
     }
+    if (response.ok) {
+      const parsed = parseDetailEnvelope(await response.json());
+      if (parsed) {
+        return { kind: "success", data: parsed };
+      }
+    }
+
+    const fromList = await loadDetailFromList(appointmentId);
+    if (fromList) {
+      return { kind: "success", data: fromList };
+    }
+
     if (response.status === 404) {
       return {
         kind: "error",
         code: "not_found",
+        message: await readErrorMessage(response),
+      };
+    }
+    if (!response.ok) {
+      return {
+        kind: "error",
+        code: "server_rejected",
+        message: await readErrorMessage(response),
+      };
+    }
+    return {
+      kind: "error",
+      code: "request_failed",
+      message: "Appointment detail response was missing expected fields.",
+    };
+  } catch {
+    const fromList = await loadDetailFromList(appointmentId);
+    if (fromList) {
+      return { kind: "success", data: fromList };
+    }
+    return {
+      kind: "error",
+      code: "request_failed",
+      message: "Could not load appointment details.",
+    };
+  }
+}
+
+export async function confirmDoctorAppointment(
+  appointmentId: string,
+): Promise<DoctorAppointmentsResult<DoctorAppointmentDetailApi>> {
+  const url = appointmentItemUrl(appointmentId);
+  if (!url) {
+    return {
+      kind: "error",
+      code: "not_configured",
+      message: "Appointments API is not configured.",
+    };
+  }
+  try {
+    const response = await authenticatedApiFetch(`${url}/confirm`, {
+      method: "POST",
+    });
+    if (response.status === 404) {
+      return {
+        kind: "error",
+        code: "not_found",
+        message: await readErrorMessage(response),
+      };
+    }
+    if (response.status === 409) {
+      return {
+        kind: "error",
+        code: "conflict",
         message: await readErrorMessage(response),
       };
     }
@@ -201,7 +355,7 @@ export async function fetchDoctorAppointmentDetail(
       return {
         kind: "error",
         code: "request_failed",
-        message: "Appointment detail response was missing expected fields.",
+        message: "Confirm response was missing expected fields.",
       };
     }
     return { kind: "success", data: parsed };
@@ -209,7 +363,7 @@ export async function fetchDoctorAppointmentDetail(
     return {
       kind: "error",
       code: "request_failed",
-      message: "Could not load appointment details.",
+      message: "Could not confirm appointment.",
     };
   }
 }
