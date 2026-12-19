@@ -1,7 +1,11 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
+import { useDoctorAuth } from "@/app/components/auth/doctor-auth-provider";
+import { promoteActiveDoctorSession } from "@/lib/auth/promote-active-doctor-session";
 import { fetchDoctorRegistrationStatus } from "@/lib/api/doctor-registration-status";
 import {
   readApplicationSubmission,
@@ -49,11 +53,14 @@ export function RegistrationStatusPanel({
   initialStatus = "draft",
   initialMessage,
 }: RegistrationStatusPanelProps) {
+  const router = useRouter();
+  const { refreshProfileCache } = useDoctorAuth();
   const [status, setStatus] = useState<RegistrationLifecycleStatus>(initialStatus);
   const [message, setMessage] = useState<string | null>(initialMessage ?? null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [backendConfigured, setBackendConfigured] = useState(true);
+  const [openingDashboard, setOpeningDashboard] = useState(false);
 
   useEffect(() => {
     const local = readApplicationSubmission();
@@ -76,6 +83,33 @@ export function RegistrationStatusPanel({
     setStatus(result.status);
     setMessage(result.message ?? null);
     updateApplicationStatusFromServer(result.status, result.message);
+
+    if (result.status === "approved") {
+      const promoted = await promoteActiveDoctorSession();
+      if (promoted.kind === "active") {
+        refreshProfileCache();
+        router.replace("/");
+      }
+    }
+  }
+
+  async function openDashboard() {
+    setOpeningDashboard(true);
+    setSyncError(null);
+    const promoted = await promoteActiveDoctorSession();
+    setOpeningDashboard(false);
+    if (promoted.kind === "active") {
+      refreshProfileCache();
+      router.replace("/");
+      return;
+    }
+    if (promoted.kind === "error") {
+      setSyncError(promoted.message);
+      return;
+    }
+    setSyncError(
+      "Your portal access is not active yet. An admin must set account_status to active, then sign in again.",
+    );
   }
 
   const copy = STATUS_COPY[status];
@@ -133,6 +167,28 @@ export function RegistrationStatusPanel({
         <p role="alert" className="mt-3 text-xs text-speed-primary-deep">
           {syncError}
         </p>
+      ) : null}
+
+      {status === "approved" ? (
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => void openDashboard()}
+            disabled={openingDashboard}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-speed-primary-deep px-4 text-sm font-medium text-speed-white"
+          >
+            {openingDashboard ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : null}
+            Go to dashboard
+          </button>
+          <Link
+            href="/login?next=/"
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-speed-border bg-speed-white px-4 text-sm font-medium text-speed-text"
+          >
+            Sign in again
+          </Link>
+        </div>
       ) : null}
     </section>
   );

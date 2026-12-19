@@ -55,6 +55,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  if (isOnboarding && session?.access === "active") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   if (!isPanel && !isOnboarding) {
     return NextResponse.next();
   }
