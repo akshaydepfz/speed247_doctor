@@ -18,6 +18,9 @@ export type DoctorProfileForm = {
   clinicPin: string;
   clinicPhone: string;
   clinicLocation: string;
+  currentDesignation: string;
+  practiceLatitude: number | null;
+  practiceLongitude: number | null;
 };
 
 export type DoctorProfileMeta = {
@@ -31,6 +34,16 @@ export type DoctorProfileMeta = {
   lastUpdated: string;
   consultationMode: string;
   nextClinicSlot: string;
+  registrationState: string;
+  registrationYear: string;
+  registrationType: string;
+  medicalCollege: string;
+  additionalSpecializations: string;
+  additionalQualifications: string;
+  professionalDisplayName: string;
+  currentDesignation: string;
+  consultationType: string;
+  practicingIndependently: boolean;
 };
 
 export type ProfileDocument = {
@@ -39,6 +52,7 @@ export type ProfileDocument = {
   fileName: string;
   uploadedAt: string;
   status: "verified" | "pending";
+  fileUrl?: string;
 };
 
 export const DEFAULT_DOCTOR_PROFILE: DoctorProfileForm = {
@@ -61,6 +75,9 @@ export const DEFAULT_DOCTOR_PROFILE: DoctorProfileForm = {
   clinicPin: "94108",
   clinicPhone: "+1 (415) 555-0194",
   clinicLocation: "Building A · Floor 3, Room 3B",
+  currentDesignation: "Consultant Cardiologist",
+  practiceLatitude: null,
+  practiceLongitude: null,
 };
 
 export const DOCTOR_PROFILE_META: DoctorProfileMeta = {
@@ -75,6 +92,16 @@ export const DOCTOR_PROFILE_META: DoctorProfileMeta = {
   lastUpdated: "Dec 18, 2026 · 07:15 AM",
   consultationMode: "Physical Clinic Visits",
   nextClinicSlot: "Today, 10:30 AM",
+  registrationState: "Kerala",
+  registrationYear: "2012",
+  registrationType: "Permanent",
+  medicalCollege: "Medical College",
+  additionalSpecializations: "",
+  additionalQualifications: "",
+  professionalDisplayName: "",
+  currentDesignation: "",
+  consultationType: "in_person",
+  practicingIndependently: false,
 };
 
 export const PROFILE_DOCUMENTS: ProfileDocument[] = [
@@ -106,9 +133,10 @@ export function getDoctorInitials(fullName: string): string {
 }
 
 export function formatConsultationFee(fee: string): string {
-  const n = Number(fee);
-  if (!Number.isFinite(n) || n < 0) return "$0.00";
-  return `$${n.toFixed(2)}`;
+  const digits = fee.replace(/[^\d]/g, "");
+  const n = Number(digits);
+  if (!Number.isFinite(n) || n < 0) return "₹0";
+  return `₹${n.toLocaleString("en-IN")}`;
 }
 
 export function formatClinicFullAddress(profile: DoctorProfileForm): string {
@@ -128,24 +156,33 @@ export type ProfileValidationErrors = Partial<
 
 export function validateDoctorProfile(
   profile: DoctorProfileForm,
+  consultationType = "in_person",
 ): ProfileValidationErrors {
   const errors: ProfileValidationErrors = {};
 
-  if (!profile.fullName.trim()) {
-    errors.fullName = "Full name is required.";
-  }
-  if (!profile.phone.trim()) {
-    errors.phone = "Phone number is required.";
-  }
   if (!profile.clinicName.trim()) {
     errors.clinicName = "Clinic name is required.";
   }
-  const fee = Number(profile.consultationFee);
-  if (!profile.consultationFee.trim() || !Number.isFinite(fee) || fee < 0) {
-    errors.consultationFee = "Enter a valid consultation fee.";
+  const fee = Number(profile.consultationFee.replace(/[^\d]/g, ""));
+  if (!profile.consultationFee.trim() || !Number.isFinite(fee) || fee <= 0) {
+    errors.consultationFee = "Enter a valid consultation fee in INR.";
   }
   if (!profile.clinicAddress.trim() || !profile.clinicCity.trim()) {
     errors.clinicAddress = "Clinic address is required.";
+  }
+  if (!profile.bio.trim()) {
+    errors.bio = "Professional bio is required.";
+  }
+  if (!profile.languages.trim()) {
+    errors.languages = "Add at least one language.";
+  }
+  const needsMap =
+    consultationType.trim().toLowerCase() !== "video";
+  if (
+    needsMap &&
+    (profile.practiceLatitude == null || profile.practiceLongitude == null)
+  ) {
+    errors.clinicLocation = "Select your clinic location on the map.";
   }
 
   return errors;

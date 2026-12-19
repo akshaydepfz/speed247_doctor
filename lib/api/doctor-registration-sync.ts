@@ -1,3 +1,4 @@
+import { consultationFeeToApiValue } from "@/lib/validation/practice-details-schema";
 import {
   readPersonalDetailsDraft,
   type DocumentsDraft,
@@ -85,7 +86,10 @@ export async function syncPracticeRegistrationStep(
   draft: PracticeDetailsDraft,
 ): Promise<{ ok: boolean; message?: string }> {
   if (!isApiBaseConfigured()) return { ok: false, message: "API not configured" };
-  return putStep("practice", draft);
+  return putStep("practice", {
+    ...draft,
+    consultationFee: consultationFeeToApiValue(draft.consultationFee),
+  });
 }
 
 function summarizeDocumentsForSync(
@@ -137,6 +141,9 @@ function summarizeDocumentsForSync(
       practicingIndependently: false,
       consultationType: "",
       languagesSpoken: [],
+      consultationFee: "",
+      practiceLatitude: null,
+      practiceLongitude: null,
     },
     documents: draft,
   });

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   BadgeCheck,
   BriefcaseMedical,
-  Camera,
   Eye,
   FileBadge,
   Info,
@@ -12,9 +12,16 @@ import {
   Pencil,
   Save,
   ShieldCheck,
-  Upload,
   X,
 } from "lucide-react";
+import {
+  fetchDoctorProfile,
+  saveDoctorProfile,
+} from "@/lib/api/doctor-profile";
+import {
+  mapDoctorProfileApiToUi,
+  mapDoctorProfileFormToUpdate,
+} from "@/lib/dashboard/doctor-profile-mapper";
 import {
   cloneDoctorProfile,
   DEFAULT_DOCTOR_PROFILE,
@@ -22,33 +29,43 @@ import {
   formatClinicFullAddress,
   formatConsultationFee,
   formatExperienceLabel,
-  formatProfileLastUpdated,
   getDoctorInitials,
-  PROFILE_DOCUMENTS,
   validateDoctorProfile,
   type DoctorProfileForm,
+  type DoctorProfileMeta,
   type ProfileDocument,
   type ProfileValidationErrors,
 } from "@/lib/dashboard/mock-doctor-profile-data";
+import { practiceRequiresMapLocation } from "@/lib/validation/practice-details-schema";
 
-const GENDER_OPTIONS = ["Female", "Male", "Non-binary", "Prefer not to say"];
+const ClinicLocationMap = dynamic(
+  () =>
+    import("@/app/components/onboarding/clinic-location-map").then(
+      (module) => module.ClinicLocationMap,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-64 animate-pulse rounded-md border border-outline bg-surface-container-high sm:h-72" />
+    ),
+  },
+);
 
 export function ProfileContent() {
-  const meta = DOCTOR_PROFILE_META;
+  const [meta, setMeta] = useState<DoctorProfileMeta>(DOCTOR_PROFILE_META);
   const [profile, setProfile] = useState<DoctorProfileForm>(DEFAULT_DOCTOR_PROFILE);
   const [draft, setDraft] = useState<DoctorProfileForm>(DEFAULT_DOCTOR_PROFILE);
   const [isEditing, setIsEditing] = useState(false);
   const [errors, setErrors] = useState<ProfileValidationErrors>({});
   const [lastUpdated, setLastUpdated] = useState(meta.lastUpdated);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const editPhotoRef = useRef<string | null>(null);
-  const [documents, setDocuments] = useState<ProfileDocument[]>(PROFILE_DOCUMENTS);
+  const [documents, setDocuments] = useState<ProfileDocument[]>([]);
   const [publicPreviewOpen, setPublicPreviewOpen] = useState(false);
   const [docPreview, setDocPreview] = useState<ProfileDocument | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-
-  const photoInputRef = useRef<HTMLInputElement>(null);
-  const docInputRef = useRef<HTMLInputElement>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const active = isEditing ? draft : profile;
 
@@ -57,10 +74,38 @@ export function ProfileContent() {
     [active.fullName],
   );
 
-  const hasUnsaved =
-    isEditing &&
-    (JSON.stringify(draft) !== JSON.stringify(profile) ||
-      photoUrl !== editPhotoRef.current);
+  const showMapPicker = practiceRequiresMapLocation(meta.consultationType);
+
+  const applyProfilePayload = useCallback(
+    (payload: ReturnType<typeof mapDoctorProfileApiToUi>) => {
+      setProfile(payload.profile);
+      setDraft(cloneDoctorProfile(payload.profile));
+      setMeta(payload.meta);
+      setDocuments(payload.documents);
+      setPhotoUrl(payload.photoUrl);
+      setLastUpdated(payload.meta.lastUpdated);
+    },
+    [],
+  );
+
+  const loadProfile = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    const result = await fetchDoctorProfile();
+    if (result.kind === "success") {
+      applyProfilePayload(mapDoctorProfileApiToUi(result.data));
+      setLoading(false);
+      return;
+    }
+    setLoadError(result.message);
+    setLoading(false);
+  }, [applyProfilePayload]);
+
+  useEffect(() => {
+    void loadProfile();
+  }, [loadProfile]);
+
+  const hasUnsaved = isEditing && JSON.stringify(draft) !== JSON.stringify(profile);
 
   useEffect(() => {
     if (!toast) return;
@@ -70,26 +115,31 @@ export function ProfileContent() {
 
   function startEdit() {
     setDraft(cloneDoctorProfile(profile));
-    editPhotoRef.current = photoUrl;
     setErrors({});
     setIsEditing(true);
   }
 
   function cancelEdit() {
     setDraft(cloneDoctorProfile(profile));
-    setPhotoUrl(editPhotoRef.current);
     setErrors({});
     setIsEditing(false);
   }
 
-  function saveProfile() {
-    const nextErrors = validateDoctorProfile(draft);
+  async function saveProfile() {
+    const nextErrors = validateDoctorProfile(draft, meta.consultationType);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    setProfile(cloneDoctorProfile(draft));
-    editPhotoRef.current = photoUrl;
-    setLastUpdated(formatProfileLastUpdated(new Date()));
+    setSaving(true);
+    const result = await saveDoctorProfile(mapDoctorProfileFormToUpdate(draft));
+    setSaving(false);
+
+    if (result.kind !== "success") {
+      setToast(result.message);
+      return;
+    }
+
+    applyProfilePayload(mapDoctorProfileApiToUi(result.data));
     setIsEditing(false);
     setToast("Profile saved successfully.");
   }
@@ -98,38 +148,36 @@ export function ProfileContent() {
     setDraft((current) => ({ ...current, ...patch }));
   }
 
-  function handlePhotoSelect(file: File | undefined) {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setPhotoUrl((prev) => {
-      if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
-      return url;
-    });
-  }
-
-  function handleDocUpload(file: File | undefined) {
-    if (!file) return;
-    const id = `upload-${Date.now()}`;
-    setDocuments((items) => [
-      ...items,
-      {
-        id,
-        title: file.name.replace(/\.[^.]+$/, ""),
-        fileName: file.name,
-        uploadedAt: `Uploaded ${new Date().toLocaleDateString("en-US", {
-          month: "short",
-          day: "2-digit",
-          year: "numeric",
-        })}`,
-        status: "pending",
-      },
-    ]);
-    setToast("Document uploaded. Credentialing review pending.");
-  }
-
   const feeLabel = formatConsultationFee(active.consultationFee);
   const experienceLabel = formatExperienceLabel(active.experience);
   const clinicAddressFull = formatClinicFullAddress(active);
+
+  if (loading) {
+    return (
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
+        <div className="h-10 w-48 animate-pulse rounded bg-surface-container-high" />
+        <div className="h-64 animate-pulse rounded-md border border-outline bg-surface-container" />
+      </main>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
+        <section className="rounded-md border border-outline bg-surface-container p-gutter-lg">
+          <h1 className="font-headline text-headline-lg text-on-surface">My Profile</h1>
+          <p className="mt-2 font-body text-body-md text-on-surface-variant">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadProfile()}
+            className="mt-4 rounded bg-primary px-4 py-2 font-label text-label-lg text-on-primary"
+          >
+            Retry
+          </button>
+        </section>
+      </main>
+    );
+  }
 
   return (
   <>
@@ -182,11 +230,12 @@ export function ProfileContent() {
               </button>
               <button
                 type="button"
-                onClick={saveProfile}
-                className="inline-flex items-center gap-gutter-xs rounded bg-secondary px-3.5 py-2 font-label text-label-lg text-on-secondary transition-colors duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                onClick={() => void saveProfile()}
+                disabled={saving}
+                className="inline-flex items-center gap-gutter-xs rounded bg-secondary px-3.5 py-2 font-label text-label-lg text-on-secondary transition-colors duration-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
-                <span>Save Changes</span>
+                <span>{saving ? "Saving…" : "Save Changes"}</span>
               </button>
             </div>
           )}
@@ -238,24 +287,6 @@ export function ProfileContent() {
               </div>
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-gutter-xs">
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => handlePhotoSelect(e.target.files?.[0])}
-              />
-              <button
-                type="button"
-                disabled={!isEditing}
-                onClick={() => photoInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded border border-outline bg-surface-container px-3 py-1.5 font-label text-label-lg text-on-surface transition-colors duration-state-change hover:bg-surface-container-low disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Camera className="h-3.5 w-3.5 text-on-surface-variant" />
-                <span>{photoUrl ? "Change Photo" : "Upload Photo"}</span>
-              </button>
-            </div>
           </section>
 
           <ProfileSection
@@ -264,19 +295,11 @@ export function ProfileContent() {
             badge="Private"
           >
             <div className="grid grid-cols-1 gap-gutter-md p-gutter-lg sm:grid-cols-2">
-              <Field
+              <LockedField
                 label="Full Name"
-                required
-                error={errors.fullName}
-                htmlFor="profile-full-name"
-              >
-                <EditableControl
-                  id="profile-full-name"
-                  editing={isEditing}
-                  value={active.fullName}
-                  onChange={(v) => patchDraft({ fullName: v })}
-                />
-              </Field>
+                value={active.fullName}
+                id="profile-full-name"
+              />
 
               <Field
                 label="Email Address"
@@ -294,46 +317,23 @@ export function ProfileContent() {
                 />
               </Field>
 
-              <Field label="Date of Birth" htmlFor="profile-dob">
-                <EditableControl
-                  id="profile-dob"
-                  editing={isEditing}
-                  type="date"
-                  value={active.dob}
-                  onChange={(v) => patchDraft({ dob: v })}
-                  className="tabular-nums"
-                />
-              </Field>
+              <LockedField
+                label="Date of Birth"
+                value={active.dob || "—"}
+                id="profile-dob"
+              />
 
-              <Field label="Gender" htmlFor="profile-gender">
-                <select
-                  id="profile-gender"
-                  disabled={!isEditing}
-                  value={active.gender}
-                  onChange={(e) => patchDraft({ gender: e.target.value })}
-                  className={editableClass(isEditing)}
-                >
-                  {GENDER_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <LockedField
+                label="Gender"
+                value={active.gender || "—"}
+                id="profile-gender"
+              />
 
-              <Field
+              <LockedField
                 label="Phone Number"
-                required
-                error={errors.phone}
-                htmlFor="profile-phone"
-              >
-                <EditableControl
-                  id="profile-phone"
-                  editing={isEditing}
-                  value={active.phone}
-                  onChange={(v) => patchDraft({ phone: v })}
-                />
-              </Field>
+                value={active.phone}
+                id="profile-phone"
+              />
 
               <Field label="Residential Address" htmlFor="profile-res-address" className="sm:col-span-2">
                 <EditableControl
@@ -410,6 +410,38 @@ export function ProfileContent() {
                   value={meta.registrationCouncil}
                   id="profile-council"
                 />
+                <LockedField
+                  label="Registration State"
+                  value={meta.registrationState}
+                  id="profile-reg-state"
+                />
+                <LockedField
+                  label="Registration Year / Type"
+                  value={`${meta.registrationYear || "—"} · ${meta.registrationType || "—"}`}
+                  id="profile-reg-meta"
+                />
+                <LockedField
+                  label="Professional Display Name"
+                  value={meta.professionalDisplayName || active.fullName}
+                  id="profile-display-name"
+                />
+                <LockedField
+                  label="Medical College"
+                  value={meta.medicalCollege}
+                  id="profile-college"
+                />
+                <LockedField
+                  label="Additional Specializations"
+                  value={meta.additionalSpecializations || "—"}
+                  id="profile-add-spec"
+                  className="sm:col-span-2"
+                />
+                <LockedField
+                  label="Additional Qualifications"
+                  value={meta.additionalQualifications || "—"}
+                  id="profile-add-qual"
+                  className="sm:col-span-2"
+                />
 
                 <Field label="Years of Experience" htmlFor="profile-experience">
                   <EditableControl
@@ -470,7 +502,19 @@ export function ProfileContent() {
               </Field>
 
               <Field
-                label="Consultation Fee (USD)"
+                label="Current Designation"
+                htmlFor="profile-designation"
+              >
+                <EditableControl
+                  id="profile-designation"
+                  editing={isEditing}
+                  value={active.currentDesignation}
+                  onChange={(v) => patchDraft({ currentDesignation: v })}
+                />
+              </Field>
+
+              <Field
+                label="Consultation Fee (INR)"
                 required
                 error={errors.consultationFee}
                 htmlFor="profile-fee"
@@ -545,6 +589,27 @@ export function ProfileContent() {
                   onChange={(v) => patchDraft({ clinicLocation: v })}
                 />
               </Field>
+
+              {showMapPicker ? (
+                <div className="sm:col-span-2">
+                  <ClinicLocationMap
+                    latitude={active.practiceLatitude}
+                    longitude={active.practiceLongitude}
+                    disabled={!isEditing}
+                    error={errors.clinicLocation}
+                    onLocationChange={({ latitude, longitude }) =>
+                      patchDraft({
+                        practiceLatitude: latitude,
+                        practiceLongitude: longitude,
+                      })
+                    }
+                  />
+                </div>
+              ) : (
+                <p className="sm:col-span-2 font-body text-body-sm text-on-surface-variant">
+                  Map location is optional for video-only consultations.
+                </p>
+              )}
             </div>
           </ProfileSection>
 
@@ -558,27 +623,9 @@ export function ProfileContent() {
                   Profile Documents
                 </h2>
                 <span className="font-body text-body-sm text-on-surface-variant">
-                  Medical registration, qualification, and clinic verification records.
+                  Registration documents are read-only. Contact credentialing support to update files.
                 </span>
               </div>
-              <input
-                ref={docInputRef}
-                type="file"
-                accept=".pdf,.png,.jpg,.jpeg"
-                className="hidden"
-                onChange={(e) => {
-                  handleDocUpload(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => docInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded border border-outline bg-surface-container px-3 py-1.5 font-label text-label-lg text-on-surface transition-colors duration-state-change hover:bg-surface-container-low"
-              >
-                <Upload className="h-3.5 w-3.5 text-on-surface-variant" />
-                <span>Upload Document</span>
-              </button>
             </div>
 
             <DocumentsList documents={documents} onPreview={setDocPreview} />
@@ -738,6 +785,14 @@ function DocumentsList({
   documents: ProfileDocument[];
   onPreview: (doc: ProfileDocument) => void;
 }) {
+  if (documents.length === 0) {
+    return (
+      <p className="p-gutter-lg font-body text-body-sm text-on-surface-variant">
+        No registration documents on file yet.
+      </p>
+    );
+  }
+
   return (
     <div className="divide-y divide-outline">
       {documents.map((doc) => (
@@ -916,14 +971,16 @@ function LockedField({
   value,
   id,
   mono,
+  className,
 }: {
   label: string;
   value: string;
   id: string;
   mono?: boolean;
+  className?: string;
 }) {
   return (
-    <Field label={label} htmlFor={id} locked>
+    <Field label={label} htmlFor={id} locked className={className}>
       <input
         id={id}
         type="text"
@@ -1145,14 +1202,25 @@ function DocPreviewModal({
               </p>
             </div>
           </div>
-          <p className="font-body text-body-sm text-on-surface-variant">
-            Preview is simulated in this demo. Production would render PDF or
-            image attachments here.
-          </p>
+          {document.fileUrl ? (
+            <a
+              href={document.fileUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center rounded bg-primary px-3 py-2 font-label text-label-lg text-on-primary hover:bg-dark-teal"
+            >
+              Open Document
+            </a>
+          ) : (
+            <p className="font-body text-body-sm text-on-surface-variant">
+              This file is on record with credentialing. Contact support if you
+              need a copy.
+            </p>
+          )}
           <button
             type="button"
             onClick={onClose}
-            className="rounded bg-primary px-3 py-2 font-label text-label-lg text-on-primary hover:bg-dark-teal"
+            className="rounded border border-outline bg-surface-container px-3 py-2 font-label text-label-lg text-on-surface hover:bg-surface-container-low"
           >
             Close
           </button>

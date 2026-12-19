@@ -1,3 +1,4 @@
+import { consultationFeeToApiValue } from "@/lib/validation/practice-details-schema";
 import type {
   DocumentsDraft,
   MedicalRegistrationDraft,
@@ -30,7 +31,9 @@ export type DoctorApplicationPayload = {
   };
   medicalRegistration: MedicalRegistrationDraft;
   professional: ProfessionalDetailsDraft;
-  practice: PracticeDetailsDraft;
+  practice: Omit<PracticeDetailsDraft, "consultationFee"> & {
+    consultationFee: number;
+  };
   documents: DoctorApplicationDocumentSummary[];
 };
 
@@ -161,7 +164,10 @@ export function buildDoctorApplicationPayload(input: {
     },
     medicalRegistration: input.medical,
     professional: input.professional,
-    practice: input.practice,
+    practice: {
+      ...input.practice,
+      consultationFee: consultationFeeToApiValue(input.practice.consultationFee),
+    },
     documents,
   };
 }

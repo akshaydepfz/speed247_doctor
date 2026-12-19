@@ -57,6 +57,9 @@ export type PracticeDetailsDraft = {
   practicingIndependently: boolean;
   consultationType: string;
   languagesSpoken: string[];
+  consultationFee: string;
+  practiceLatitude: number | null;
+  practiceLongitude: number | null;
 };
 
 /** @deprecated Legacy combined draft — migrated on read. */
@@ -186,6 +189,9 @@ const defaultPracticeDraft = (): PracticeDetailsDraft => ({
   practicingIndependently: false,
   consultationType: "",
   languagesSpoken: [],
+  consultationFee: "",
+  practiceLatitude: null,
+  practiceLongitude: null,
 });
 
 function isBrowser() {

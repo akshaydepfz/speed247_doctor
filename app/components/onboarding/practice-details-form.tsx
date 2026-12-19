@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -7,7 +8,17 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { TextField } from "../form/text-field";
-import { TextareaField } from "../form/textarea-field";
+
+const ClinicLocationMap = dynamic(
+  () =>
+    import("./clinic-location-map").then((module) => module.ClinicLocationMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-64 animate-pulse rounded-lg border border-speed-border bg-speed-bg sm:h-72" />
+    ),
+  },
+);
 import { SelectField } from "../form/select-field";
 import { MultiSelectField } from "../form/multi-select-field";
 import { OnboardingHeader } from "./onboarding-header";
@@ -18,6 +29,7 @@ import { syncPracticeRegistrationStep } from "@/lib/api/doctor-registration-sync
 import {
   CONSULTATION_TYPE_OPTIONS,
   LANGUAGE_SUGGESTIONS,
+  practiceRequiresMapLocation,
   practiceDetailsDraftSchema,
   practiceDetailsSubmitSchema,
   type PracticeDetailsFormValues,
@@ -61,6 +73,7 @@ export function PracticeDetailsForm() {
     control,
     reset,
     getValues,
+    setValue,
     setError,
     watch,
     formState: { errors },
@@ -71,6 +84,10 @@ export function PracticeDetailsForm() {
   });
 
   const practicingIndependently = watch("practicingIndependently");
+  const consultationType = watch("consultationType");
+  const practiceLatitude = watch("practiceLatitude");
+  const practiceLongitude = watch("practiceLongitude");
+  const showMapPicker = practiceRequiresMapLocation(consultationType);
 
   useEffect(() => {
     syncPracticeDetailsFlowSteps();
@@ -238,6 +255,55 @@ export function PracticeDetailsForm() {
                 />
               )}
             />
+
+            <TextField
+              id="consultationFee"
+              label="Consultation fee (INR)"
+              required
+              inputMode="numeric"
+              placeholder="e.g. 800"
+              className="sm:col-span-2"
+              error={errors.consultationFee?.message}
+              {...register("consultationFee")}
+            />
+
+            {showMapPicker ? (
+              <div className="sm:col-span-2">
+                <ClinicLocationMap
+                  latitude={practiceLatitude}
+                  longitude={practiceLongitude}
+                  error={errors.practiceLatitude?.message}
+                  onLocationChange={({ latitude, longitude }) => {
+                    setValue("practiceLatitude", latitude, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    });
+                    setValue("practiceLongitude", longitude, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    });
+                  }}
+                  onAddressResolved={({ city, addressLine }) => {
+                    if (!practicingIndependently) {
+                      const currentCity = getValues("practiceCity").trim();
+                      const currentAddress = getValues("practiceAddress").trim();
+                      if (!currentCity) {
+                        setValue("practiceCity", city, { shouldDirty: true });
+                      }
+                      if (!currentAddress) {
+                        setValue("practiceAddress", addressLine, {
+                          shouldDirty: true,
+                        });
+                      }
+                    }
+                  }}
+                />
+              </div>
+            ) : (
+              <p className="sm:col-span-2 text-sm text-speed-text-secondary">
+                Clinic map location is optional for video-only consultations.
+              </p>
+            )}
 
             <Controller
               name="languagesSpoken"

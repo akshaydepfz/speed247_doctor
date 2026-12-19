@@ -369,8 +369,21 @@ export function ReviewSubmitForm() {
                   }
                 />
                 <SummaryItem
+                  label="Consultation fee"
+                  value={`₹${validation.practice.consultationFee.replace(/[^\d]/g, "") || "—"}`}
+                />
+                <SummaryItem
                   label="Languages"
                   value={validation.practice.languagesSpoken.join(", ")}
+                />
+                <SummaryItem
+                  label="Clinic location"
+                  value={
+                    validation.practice.practiceLatitude != null &&
+                    validation.practice.practiceLongitude != null
+                      ? `${validation.practice.practiceLatitude.toFixed(5)}, ${validation.practice.practiceLongitude.toFixed(5)}`
+                      : "Not set on map"
+                  }
                   className="sm:col-span-2"
                 />
               </dl>
