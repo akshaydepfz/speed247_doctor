@@ -15,6 +15,7 @@ export type DoctorAppointmentSummaryApi = {
   patientFullName: string;
   consultationFeeInr: number;
   confirmedAt?: string | null;
+  createdAt?: string;
 };
 
 export type DoctorAppointmentTimelineStepApi = {

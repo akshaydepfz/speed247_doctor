@@ -88,7 +88,15 @@ export function AppointmentsContent() {
     setLoadError(null);
     const result = await fetchDoctorAppointments();
     if (result.kind === "success") {
-      setAppointments(result.data.map(mapSummaryToPanelAppointment));
+      const sorted = [...result.data].sort((a, b) => {
+        const aCreated = Date.parse(a.createdAt ?? "");
+        const bCreated = Date.parse(b.createdAt ?? "");
+        if (Number.isFinite(aCreated) && Number.isFinite(bCreated)) {
+          return aCreated - bCreated;
+        }
+        return 0;
+      });
+      setAppointments(sorted.map(mapSummaryToPanelAppointment));
       setLoading(false);
       return;
     }
