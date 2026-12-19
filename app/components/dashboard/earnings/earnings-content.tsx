@@ -1,26 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   ChevronsUpDown,
   Clock,
   Download,
+  Loader2,
   Receipt,
   RotateCcw,
   Search,
   TrendingUp,
   Wallet,
 } from "lucide-react";
+import { fetchDoctorEarnings } from "@/lib/api/doctor-earnings";
 import {
-  EARNINGS_KPI,
-  EARNINGS_TRANSACTIONS,
+  getMockEarningsPanel,
+  mapDoctorEarningsToPanel,
+  type EarningsPanelModel,
+} from "@/lib/dashboard/doctor-earnings-mapper";
+import {
   filterTransactions,
-  formatUsd,
-  MONTH_SETTLED_TOTAL,
-  PAYMENT_BREAKDOWN,
-  PENDING_PAYMENTS,
+  formatInr,
   transactionsToCsv,
   type EarningsTransaction,
   type PaymentMethod,
@@ -33,12 +35,24 @@ import { RevenueTrendChart } from "./revenue-trend-chart";
 import { TransactionDetailDrawer } from "./transaction-detail-drawer";
 import { TransactionStatusBadge } from "./transaction-status-badge";
 
+function appointmentHref(tx: EarningsTransaction): string {
+  const id = tx.appointmentId ?? tx.aptId;
+  return `/appointments/${encodeURIComponent(id)}`;
+}
+
 export function EarningsContent() {
   const { globalSearch } = useDashboardUi();
+  const [panel, setPanel] = useState<EarningsPanelModel>(() =>
+    getMockEarningsPanel(),
+  );
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [period, setPeriod] = useState("this-month");
   const [showCustomRange, setShowCustomRange] = useState(false);
-  const [customStart, setCustomStart] = useState("2026-12-01");
-  const [customEnd, setCustomEnd] = useState("2026-12-18");
+  const [customStart, setCustomStart] = useState("");
+  const [customEnd, setCustomEnd] = useState("");
+  const [appliedCustomStart, setAppliedCustomStart] = useState("");
+  const [appliedCustomEnd, setAppliedCustomEnd] = useState("");
 
   const [localSearch, setLocalSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | TransactionStatus>(
@@ -51,20 +65,54 @@ export function EarningsContent() {
 
   const searchTerm = [globalSearch, localSearch].filter(Boolean).join(" ");
 
+  const transactions = panel.transactions;
+
   const filtered = useMemo(
     () =>
-      filterTransactions(EARNINGS_TRANSACTIONS, {
+      filterTransactions(transactions, {
         searchTerm,
         status: statusFilter,
         method: methodFilter,
         sortKey,
         sortDir,
       }),
-    [methodFilter, searchTerm, sortDir, sortKey, statusFilter],
+    [methodFilter, searchTerm, sortDir, sortKey, statusFilter, transactions],
   );
 
   const selectedTx =
-    EARNINGS_TRANSACTIONS.find((tx) => tx.id === selectedTxId) ?? null;
+    transactions.find((tx) => tx.id === selectedTxId) ?? null;
+
+  const loadEarnings = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    const result = await fetchDoctorEarnings({
+      period,
+      startDate:
+        period === "custom" ? appliedCustomStart || undefined : undefined,
+      endDate: period === "custom" ? appliedCustomEnd || undefined : undefined,
+    });
+    if (result.kind === "success") {
+      setPanel(mapDoctorEarningsToPanel(result.data));
+      setLoading(false);
+      return;
+    }
+    if (result.code === "not_configured") {
+      setPanel(getMockEarningsPanel());
+      setLoading(false);
+      return;
+    }
+    setPanel({
+      ...getMockEarningsPanel(),
+      transactions: [],
+      pendingPayments: [],
+    });
+    setLoadError(result.message);
+    setLoading(false);
+  }, [appliedCustomEnd, appliedCustomStart, period]);
+
+  useEffect(() => {
+    void loadEarnings();
+  }, [loadEarnings]);
 
   useEffect(() => {
     setShowCustomRange(period === "custom");
@@ -148,6 +196,10 @@ export function EarningsContent() {
             />
             <button
               type="button"
+              onClick={() => {
+                setAppliedCustomStart(customStart);
+                setAppliedCustomEnd(customEnd);
+              }}
               className="rounded bg-primary px-3.5 py-1.5 text-label-sm font-medium text-on-primary"
             >
               Apply
@@ -155,18 +207,39 @@ export function EarningsContent() {
           </section>
         ) : null}
 
-        <KpiRow />
+        {loadError ? (
+          <div className="rounded-md border border-outline bg-surface-container p-gutter-md text-body-sm text-on-surface-variant">
+            Could not load earnings: {loadError}{" "}
+            <button
+              type="button"
+              onClick={() => void loadEarnings()}
+              className="font-medium text-primary hover:underline"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+
+        <KpiRow kpi={panel.kpi} loading={loading} />
 
         <div className="grid grid-cols-1 items-stretch gap-gutter-lg xl:grid-cols-12">
-          <RevenueTrendChart />
-          <PaymentBreakdownCard />
+          <RevenueTrendChart dataByGranularity={panel.chart} />
+          <PaymentBreakdownCard
+            breakdown={panel.paymentBreakdown}
+            monthSettled={panel.monthSettledTotal}
+            loading={loading}
+          />
         </div>
 
-        <PendingPaymentsSection />
+        <PendingPaymentsSection
+          items={panel.pendingPayments}
+          loading={loading}
+        />
 
         <TransactionsSection
           items={filtered}
-          total={EARNINGS_TRANSACTIONS.length}
+          total={transactions.length}
+          loading={loading}
           localSearch={localSearch}
           onSearchChange={setLocalSearch}
           statusFilter={statusFilter}
@@ -232,34 +305,40 @@ function HeaderPeriodControls({
   );
 }
 
-function KpiRow() {
+function KpiRow({
+  kpi,
+  loading,
+}: {
+  kpi: EarningsPanelModel["kpi"];
+  loading: boolean;
+}) {
   const items = [
     {
       label: "Total Earnings",
-      value: EARNINGS_KPI.totalEarnings,
-      hint: EARNINGS_KPI.totalDelta,
+      value: kpi.totalEarnings,
+      hint: kpi.totalDelta,
       hintBadge: true,
       icon: Wallet,
       iconClass: "bg-primary-container text-on-primary-container",
     },
     {
       label: "This Month",
-      value: EARNINGS_KPI.monthEarnings,
-      hint: EARNINGS_KPI.monthVisits,
+      value: kpi.monthEarnings,
+      hint: kpi.monthVisits,
       icon: Calendar,
       iconClass: "bg-secondary-container text-on-secondary-container",
     },
     {
       label: "This Week",
-      value: EARNINGS_KPI.weekEarnings,
-      hint: EARNINGS_KPI.weekVisits,
+      value: kpi.weekEarnings,
+      hint: kpi.weekVisits,
       icon: TrendingUp,
       iconClass: "bg-success-container text-on-success-container",
     },
     {
       label: "Pending Payments",
-      value: EARNINGS_KPI.pendingAmount,
-      hint: EARNINGS_KPI.pendingCount,
+      value: kpi.pendingAmount,
+      hint: kpi.pendingCount,
       hintBadge: true,
       hintWarning: true,
       icon: Clock,
@@ -289,7 +368,7 @@ function KpiRow() {
           </div>
           <div className="flex min-w-0 items-center justify-between gap-2">
             <span className="text-display-md font-semibold text-on-surface tabular-nums">
-              {item.value}
+              {loading ? "—" : item.value}
             </span>
             {item.hintBadge ? (
               <span
@@ -313,7 +392,15 @@ function KpiRow() {
   );
 }
 
-function PaymentBreakdownCard() {
+function PaymentBreakdownCard({
+  breakdown,
+  monthSettled,
+  loading,
+}: {
+  breakdown: EarningsPanelModel["paymentBreakdown"];
+  monthSettled: string;
+  loading: boolean;
+}) {
   return (
     <section className="flex flex-col justify-between gap-gutter-md rounded-md border border-outline bg-surface-container p-gutter-md lg:col-span-4 lg:p-gutter-lg">
       <div>
@@ -325,7 +412,12 @@ function PaymentBreakdownCard() {
         </p>
       </div>
       <div className="flex flex-col gap-gutter-md">
-        {PAYMENT_BREAKDOWN.map((row) => (
+        {breakdown.length === 0 && !loading ? (
+          <p className="text-body-sm text-on-surface-variant">
+            Paid visits this month will appear here.
+          </p>
+        ) : null}
+        {breakdown.map((row) => (
           <div key={row.label} className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
               <span className="text-label-lg font-medium text-on-surface">
@@ -352,14 +444,20 @@ function PaymentBreakdownCard() {
           Total Settled (Month)
         </span>
         <span className="text-title-md font-semibold text-on-surface tabular-nums">
-          {MONTH_SETTLED_TOTAL}
+          {loading ? "—" : monthSettled}
         </span>
       </div>
     </section>
   );
 }
 
-function PendingPaymentsSection() {
+function PendingPaymentsSection({
+  items,
+  loading,
+}: {
+  items: EarningsPanelModel["pendingPayments"];
+  loading: boolean;
+}) {
   return (
     <section className="flex flex-col rounded-md border border-outline bg-surface-container">
       <div className="flex items-center justify-between gap-2 border-b border-outline p-gutter-md lg:px-gutter-lg">
@@ -372,11 +470,16 @@ function PendingPaymentsSection() {
           </p>
         </div>
         <span className="rounded-full bg-warning-container px-2.5 py-0.5 text-label-sm font-semibold text-on-warning-container tabular-nums">
-          3 Pending
+          {loading ? "—" : `${items.length} Pending`}
         </span>
       </div>
       <div className="divide-y divide-outline">
-        {PENDING_PAYMENTS.map((item) => (
+        {!loading && items.length === 0 ? (
+          <p className="p-gutter-md text-body-sm text-on-surface-variant lg:px-gutter-lg">
+            No pending consultation payments right now.
+          </p>
+        ) : null}
+        {items.map((item) => (
           <div
             key={item.aptId}
             className="flex flex-col gap-2 p-gutter-md sm:flex-row sm:items-center sm:justify-between lg:px-gutter-lg"
@@ -385,7 +488,7 @@ function PendingPaymentsSection() {
               <span className="text-label-lg font-medium text-on-surface">
                 {item.patientName} ·{" "}
                 <Link
-                  href={`/appointments/${item.aptId}`}
+                  href={`/appointments/${encodeURIComponent(item.appointmentId ?? item.aptId)}`}
                   className="font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-primary hover:underline tabular-nums"
                 >
                   {item.aptId}
@@ -397,7 +500,7 @@ function PendingPaymentsSection() {
             </div>
             <div className="flex items-center gap-3">
               <span className="text-title-md font-semibold text-on-surface tabular-nums">
-                {formatUsd(item.amount)}
+                {formatInr(item.amount)}
               </span>
               <TransactionStatusBadge status="Pending" />
             </div>
@@ -420,9 +523,11 @@ function TransactionsSection({
   onClear,
   onSort,
   onOpen,
+  loading,
 }: {
   items: EarningsTransaction[];
   total: number;
+  loading: boolean;
   localSearch: string;
   onSearchChange: (value: string) => void;
   statusFilter: "all" | TransactionStatus;
@@ -491,7 +596,14 @@ function TransactionsSection({
         </span>
       </div>
 
-      {items.length === 0 ? (
+      {loading ? (
+        <div className="flex flex-col items-center justify-center gap-2 px-gutter-md py-12">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden />
+          <p className="text-body-sm text-on-surface-variant">
+            Loading transactions…
+          </p>
+        </div>
+      ) : items.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 px-gutter-md py-12 text-center">
           <Receipt className="h-6 w-6 text-on-surface-variant" aria-hidden />
           <h3 className="text-title-md font-semibold text-on-surface">
@@ -616,7 +728,7 @@ function TxRow({
       </td>
       <td className="px-gutter-md py-3.5">
         <Link
-          href={`/appointments/${tx.aptId}`}
+          href={appointmentHref(tx)}
           className="font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-on-surface hover:text-primary tabular-nums"
         >
           {tx.aptId}
@@ -626,7 +738,7 @@ function TxRow({
         {tx.dateLabel}
       </td>
       <td className="px-gutter-md py-3.5 text-label-lg font-medium text-on-surface tabular-nums">
-        {formatUsd(tx.amount)}
+        {formatInr(tx.amount)}
       </td>
       <td className="px-gutter-md py-3.5 text-body-sm text-on-surface">
         {tx.method}
@@ -667,7 +779,7 @@ function TxMobileCard({
           {tx.patientName}
         </span>
         <span className="text-title-md font-semibold text-on-surface tabular-nums">
-          {formatUsd(tx.amount)}
+          {formatInr(tx.amount)}
         </span>
       </div>
       <div className="text-body-sm text-on-surface-variant tabular-nums">

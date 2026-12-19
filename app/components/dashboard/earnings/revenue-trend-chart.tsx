@@ -2,9 +2,12 @@
 
 import { useMemo, useState } from "react";
 import type { ChartGranularity, ChartPoint } from "@/lib/dashboard/mock-earnings-data";
-import { REVENUE_CHART_DATA } from "@/lib/dashboard/mock-earnings-data";
 
-export function RevenueTrendChart() {
+export function RevenueTrendChart({
+  dataByGranularity,
+}: {
+  dataByGranularity: Record<ChartGranularity, ChartPoint[]>;
+}) {
   const [granularity, setGranularity] = useState<ChartGranularity>("daily");
   const [tooltip, setTooltip] = useState<{
     label: string;
@@ -13,7 +16,7 @@ export function RevenueTrendChart() {
     y: number;
   } | null>(null);
 
-  const data = REVENUE_CHART_DATA[granularity];
+  const data = dataByGranularity[granularity] ?? [];
   const chart = useMemo(() => buildChartGeometry(data), [data]);
 
   return (
@@ -57,64 +60,73 @@ export function RevenueTrendChart() {
             className="pointer-events-none absolute z-10 rounded bg-dark-teal px-2.5 py-1.5 text-label-sm font-medium text-white shadow-sm tabular-nums"
             style={{ left: `${tooltip.x}%`, top: `${tooltip.y}%` }}
           >
-            {tooltip.label}: ${tooltip.value.toLocaleString()}
+            {tooltip.label}: ₹{tooltip.value.toLocaleString("en-IN")}
           </div>
         ) : null}
-        <svg
-          viewBox="0 0 720 240"
-          className="h-60 w-full overflow-visible"
-          role="img"
-          aria-label="Clinic consultation revenue trend chart"
-        >
-          {chart.gridLines}
-          <polyline
-            fill="none"
-            stroke="#2C5364"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            points={chart.polyline}
-          />
-          {chart.points.map((point) => (
-            <g key={`${point.label}-${point.x}`}>
-              <text
-                x={point.x}
-                y={234}
-                textAnchor="middle"
-                fill="#66747E"
-                fontSize="11"
-                fontFamily="var(--font-inter), Inter, sans-serif"
-              >
-                {point.label}
-              </text>
-              <circle
-                cx={point.x}
-                cy={point.y}
-                r={5}
-                fill="#00A89A"
-                stroke="#FFFFFF"
-                strokeWidth={2}
-                className="cursor-pointer"
-                onMouseEnter={() =>
-                  setTooltip({
-                    label: point.label,
-                    value: point.value,
-                    x: (point.x / 720) * 100,
-                    y: Math.max(0, (point.y / 240) * 100 - 14),
-                  })
-                }
-                onMouseLeave={() => setTooltip(null)}
-              />
-            </g>
-          ))}
-        </svg>
+        {data.length === 0 ? (
+          <p className="flex h-60 items-center justify-center text-body-sm text-on-surface-variant">
+            No paid visits in this period to chart yet.
+          </p>
+        ) : (
+          <svg
+            viewBox="0 0 720 240"
+            className="h-60 w-full overflow-visible"
+            role="img"
+            aria-label="Clinic consultation revenue trend chart"
+          >
+            {chart.gridLines}
+            <polyline
+              fill="none"
+              stroke="#2C5364"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={chart.polyline}
+            />
+            {chart.points.map((point) => (
+              <g key={`${point.label}-${point.x}`}>
+                <text
+                  x={point.x}
+                  y={234}
+                  textAnchor="middle"
+                  fill="#66747E"
+                  fontSize="11"
+                  fontFamily="var(--font-inter), Inter, sans-serif"
+                >
+                  {point.label}
+                </text>
+                <circle
+                  cx={point.x}
+                  cy={point.y}
+                  r={5}
+                  fill="#00A89A"
+                  stroke="#FFFFFF"
+                  strokeWidth={2}
+                  className="cursor-pointer"
+                  onMouseEnter={() =>
+                    setTooltip({
+                      label: point.label,
+                      value: point.value,
+                      x: (point.x / 720) * 100,
+                      y: Math.max(0, (point.y / 240) * 100 - 14),
+                    })
+                  }
+                  onMouseLeave={() => setTooltip(null)}
+                />
+              </g>
+            ))}
+          </svg>
+        )}
       </div>
     </section>
   );
 }
 
 function buildChartGeometry(data: ChartPoint[]) {
-  const maxVal = Math.max(...data.map((d) => d.value)) * 1.15;
+  if (data.length === 0) {
+    return { gridLines: [], points: [], polyline: "" };
+  }
+  const maxVal = Math.max(...data.map((d) => d.value), 1) * 1.15;
   const w = 720;
   const h = 210;
   const padL = 52;
@@ -147,7 +159,7 @@ function buildChartGeometry(data: ChartPoint[]) {
         fontSize="11"
         fontFamily="var(--font-inter), Inter, sans-serif"
       >
-        ${val}
+        ₹{val.toLocaleString("en-IN")}
       </text>,
     );
   }

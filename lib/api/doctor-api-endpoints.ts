@@ -62,6 +62,13 @@ export function getDoctorPatientsUrl(): string | undefined {
   );
 }
 
+export function getDoctorEarningsUrl(): string | undefined {
+  return resolveOptionalPathOverride(
+    process.env.NEXT_PUBLIC_DOCTOR_EARNINGS_URL,
+    "/api/v1/doctor/earnings",
+  );
+}
+
 export function isDoctorApiConfigured(): boolean {
   return isApiBaseConfigured();
 }

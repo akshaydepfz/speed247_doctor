@@ -6,6 +6,8 @@ export type EarningsTransaction = {
   id: string;
   patientId: string;
   patientName: string;
+  /** Internal appointment UUID for deep links */
+  appointmentId?: string;
   aptId: string;
   date: string;
   dateLabel: string;
@@ -19,6 +21,7 @@ export type ChartPoint = { label: string; value: number };
 
 export type PendingPayment = {
   patientName: string;
+  appointmentId?: string;
   aptId: string;
   visitLabel: string;
   amount: number;
@@ -186,8 +189,13 @@ export const EARNINGS_TRANSACTIONS: EarningsTransaction[] = [
 export type TransactionSortKey = "date" | "amount";
 export type SortDirection = "asc" | "desc";
 
+export function formatInr(amount: number): string {
+  return `₹${amount.toLocaleString("en-IN")}`;
+}
+
+/** @deprecated Use formatInr — clinic earnings are in INR */
 export function formatUsd(amount: number): string {
-  return `$${amount.toFixed(2)}`;
+  return formatInr(amount);
 }
 
 export function filterTransactions(
