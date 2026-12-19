@@ -6,6 +6,8 @@ import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 import {
   clearRecaptchaVerifier,
   getOrCreateRecaptchaVerifier,
+  isRecaptchaLifecycleError,
+  resetRecaptchaVerifier,
 } from "@/lib/firebase/recaptcha";
 import {
   clearConfirmationResult,
@@ -77,13 +79,35 @@ function mapFirebaseAuthError(error: unknown): {
         code: "unknown",
         message: "This verification code has expired. Request a new code.",
       };
-    default:
-      return {
-        code: "unknown",
-        message:
-          firebaseError.message ??
-          "Could not send the verification code. Please try again.",
-      };
+    default: {
+      const message =
+        firebaseError.message ??
+        "Could not send the verification code. Please try again.";
+      if (isRecaptchaLifecycleError(message)) {
+        return {
+          code: "captcha_failed",
+          message:
+            "Security verification expired or failed. Please try sending the code again.",
+        };
+      }
+      return { code: "unknown", message };
+    }
+  }
+}
+
+async function signInWithPhoneOtp(
+  auth: ReturnType<typeof getFirebaseAuth>,
+  phoneE164: string,
+) {
+  let verifier = await getOrCreateRecaptchaVerifier(auth);
+  try {
+    return await signInWithPhoneNumber(auth, phoneE164, verifier);
+  } catch (error) {
+    if (!isRecaptchaLifecycleError(error)) {
+      throw error;
+    }
+    verifier = await resetRecaptchaVerifier(auth);
+    return signInWithPhoneNumber(auth, phoneE164, verifier);
   }
 }
 
@@ -108,18 +132,14 @@ export async function sendLoginOtp(phoneE164: string): Promise<SendOtpResult> {
 
   try {
     const auth = getFirebaseAuth();
-    await clearRecaptchaVerifier();
-    const verifier = getOrCreateRecaptchaVerifier(auth);
-    const confirmation = await signInWithPhoneNumber(
-      auth,
-      phoneE164,
-      verifier,
-    );
+    const confirmation = await signInWithPhoneOtp(auth, phoneE164);
     storeConfirmationResult(phoneE164, confirmation);
     return { kind: "success", confirmation };
   } catch (error) {
-    await clearRecaptchaVerifier();
     const mapped = mapFirebaseAuthError(error);
+    if (mapped.code === "captcha_failed" || isRecaptchaLifecycleError(error)) {
+      await clearRecaptchaVerifier();
+    }
     return { kind: "error", ...mapped };
   } finally {
     sendInFlight = false;
