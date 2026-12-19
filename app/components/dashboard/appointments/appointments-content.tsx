@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Building2,
   Calendar,
@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   Clock,
   LayoutList,
+  Loader2,
   Search,
   Video,
 } from "lucide-react";
@@ -38,8 +39,7 @@ import { AppointmentsCalendarView } from "./appointments-calendar-view";
 
 export function AppointmentsContent() {
   const { globalSearch } = useDashboardUi();
-  const [appointments, setAppointments] =
-    useState<PanelAppointment[]>(PANEL_APPOINTMENTS);
+  const [appointments, setAppointments] = useState<PanelAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [primaryActionLoading, setPrimaryActionLoading] = useState(false);
@@ -83,30 +83,28 @@ export function AppointmentsContent() {
       (item) => item.aptId === selectedAptId || item.id === selectedAptId,
     ) ?? null;
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setLoadError(null);
-      const result = await fetchDoctorAppointments();
-      if (cancelled) return;
-      if (result.kind === "success") {
-        setAppointments(result.data.map(mapSummaryToPanelAppointment));
-        setLoading(false);
-        return;
-      }
-      if (result.code === "not_configured") {
-        setAppointments(PANEL_APPOINTMENTS);
-        setLoading(false);
-        return;
-      }
-      setLoadError(result.message);
+  const loadAppointments = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    const result = await fetchDoctorAppointments();
+    if (result.kind === "success") {
+      setAppointments(result.data.map(mapSummaryToPanelAppointment));
       setLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
+      return;
+    }
+    if (result.code === "not_configured") {
+      setAppointments(PANEL_APPOINTMENTS);
+      setLoading(false);
+      return;
+    }
+    setAppointments([]);
+    setLoadError(result.message);
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    void loadAppointments();
+  }, [loadAppointments]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -170,6 +168,14 @@ export function AppointmentsContent() {
     setActionMessage("Appointment confirmed.");
   }
 
+  if (loading) {
+    return (
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
+        <AppointmentsLoadingState />
+      </main>
+    );
+  }
+
   return (
     <>
       <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
@@ -183,17 +189,19 @@ export function AppointmentsContent() {
             </p>
             {loadError ? (
               <p className="text-body-sm text-error" role="alert">
-                {loadError}
+                {loadError}{" "}
+                <button
+                  type="button"
+                  className="font-medium text-primary underline hover:no-underline"
+                  onClick={() => void loadAppointments()}
+                >
+                  Retry
+                </button>
               </p>
             ) : null}
             {actionMessage ? (
               <p className="text-body-sm text-secondary" role="status">
                 {actionMessage}
-              </p>
-            ) : null}
-            {loading ? (
-              <p className="text-body-sm text-on-surface-variant">
-                Loading appointments…
               </p>
             ) : null}
           </div>
@@ -621,5 +629,41 @@ export function AppointmentsContent() {
         />
       ) : null}
     </>
+  );
+}
+
+function AppointmentsLoadingState() {
+  return (
+    <div
+      className="flex flex-col gap-gutter-lg"
+      role="status"
+      aria-busy
+      aria-label="Loading appointments"
+    >
+      <div className="flex flex-col gap-gutter-sm md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-gutter-xs">
+          <div className="h-9 w-48 animate-pulse rounded bg-surface-container-high" />
+          <div className="h-5 w-96 max-w-full animate-pulse rounded bg-surface-container-high" />
+        </div>
+        <div className="flex gap-gutter-sm">
+          <div className="h-10 w-40 animate-pulse rounded bg-surface-container-high" />
+          <div className="h-10 w-32 animate-pulse rounded bg-surface-container-high" />
+        </div>
+      </div>
+      <div className="flex items-center gap-gutter-sm text-body-sm text-on-surface-variant">
+        <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden />
+        Loading appointments…
+      </div>
+      <div className="grid grid-cols-1 gap-gutter-lg sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div
+            key={index}
+            className="h-28 animate-pulse rounded-md border border-outline bg-surface-container"
+          />
+        ))}
+      </div>
+      <div className="h-14 animate-pulse rounded-md border border-outline bg-surface-container" />
+      <div className="h-[420px] animate-pulse rounded-md border border-outline bg-surface-container" />
+    </div>
   );
 }
