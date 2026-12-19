@@ -2,6 +2,55 @@ import { getApiBaseUrl, joinApiUrl } from "./api-config";
 import { authenticatedApiFetch } from "./authenticated-fetch";
 
 const S3_MAX_BYTES = 5 * 1024 * 1024;
+const PROXY_MAX_BYTES = 4 * 1024 * 1024;
+
+function useDirectS3Upload(): boolean {
+  return process.env.NEXT_PUBLIC_S3_DIRECT_UPLOAD === "true";
+}
+
+async function putFileToPresignedUrl(
+  uploadUrl: string,
+  contentType: string,
+  file: File,
+): Promise<void> {
+  if (useDirectS3Upload()) {
+    const putRes = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body: file,
+    });
+    if (!putRes.ok) {
+      throw new Error(
+        "Upload to secure storage failed. Check your connection and try again.",
+      );
+    }
+    return;
+  }
+
+  if (file.size > PROXY_MAX_BYTES) {
+    throw new Error(
+      "Each uploaded document must be 4 MB or smaller (or enable direct S3 upload after CORS is configured).",
+    );
+  }
+
+  const form = new FormData();
+  form.append("file", file);
+  form.append("uploadUrl", uploadUrl);
+  form.append("contentType", contentType);
+
+  const proxyRes = await fetch("/api/uploads/s3-put", {
+    method: "POST",
+    body: form,
+  });
+
+  if (!proxyRes.ok) {
+    const message = await readApiErrorMessage(proxyRes);
+    throw new Error(
+      message ??
+        "Upload to secure storage failed. Check your connection and try again.",
+    );
+  }
+}
 
 type PresignResponse = {
   uploadUrl?: string;
@@ -72,17 +121,7 @@ export async function uploadDocumentViaPresign(
     throw new Error("Secure upload service returned an invalid response.");
   }
 
-  const putRes = await fetch(presign.uploadUrl, {
-    method: "PUT",
-    headers: { "Content-Type": contentType },
-    body: file,
-  });
-
-  if (!putRes.ok) {
-    throw new Error(
-      "Upload to secure storage failed. Check your connection and try again.",
-    );
-  }
+  await putFileToPresignedUrl(presign.uploadUrl, contentType, file);
 
   const confirmRes = await authenticatedApiFetch(
     joinApiUrl(base, "/api/v1/uploads/confirm"),
