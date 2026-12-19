@@ -69,6 +69,13 @@ export function getDoctorEarningsUrl(): string | undefined {
   );
 }
 
+export function getDoctorNotificationsUrl(): string | undefined {
+  return resolveOptionalPathOverride(
+    process.env.NEXT_PUBLIC_DOCTOR_NOTIFICATIONS_URL,
+    "/api/v1/doctor/notifications",
+  );
+}
+
 export function isDoctorApiConfigured(): boolean {
   return isApiBaseConfigured();
 }

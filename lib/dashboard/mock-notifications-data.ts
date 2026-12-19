@@ -30,6 +30,8 @@ export type PanelNotification = {
   patientName: string | null;
   patientId: string | null;
   appointmentId: string | null;
+  /** Booking reference for display (API). */
+  bookingId?: string | null;
   clinicLocation: string;
   actionLabel: string;
 };
@@ -271,10 +273,10 @@ export function getCategoryMeta(item: PanelNotification): CategoryMeta {
 export function resolveNotificationAction(item: PanelNotification): string {
   const label = item.actionLabel.toLowerCase();
   if (label.includes("appointment") && item.appointmentId) {
-    return `/appointments/${item.appointmentId}`;
+    return `/appointments/${encodeURIComponent(item.appointmentId)}`;
   }
   if (label.includes("patient") && item.patientId) {
-    return `/patients/${item.patientId}`;
+    return `/patients/${encodeURIComponent(item.patientId)}`;
   }
   if (label.includes("schedule")) return "/schedule";
   if (label.includes("earning")) return "/earnings";

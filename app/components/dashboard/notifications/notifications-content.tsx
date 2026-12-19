@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   BellOff,
@@ -9,6 +9,7 @@ import {
   CheckCheck,
   CheckCircle2,
   Inbox,
+  Loader2,
   Mail,
   RotateCcw,
   Search,
@@ -16,6 +17,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import {
+  dismissDoctorNotification,
+  fetchDoctorNotifications,
+  markDoctorNotificationsRead,
+} from "@/lib/api/doctor-notifications";
+import { mapApiNotifications } from "@/lib/dashboard/doctor-notification-mapper";
 import {
   filterNotifications,
   getCategoryMeta,
@@ -42,16 +49,44 @@ const GROUP_ORDER: NotificationGroup[] = ["today", "yesterday", "earlier"];
 
 export function NotificationsContent() {
   const { globalSearch } = useDashboardUi();
-  const [notifications, setNotifications] = useState(PANEL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<PanelNotification[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<NotificationFilter>("all");
   const [dateFilter, setDateFilter] = useState<"all" | NotificationGroup>("all");
   const [localSearch, setLocalSearch] = useState("");
-  const [selectedId, setSelectedId] = useState(PANEL_NOTIFICATIONS[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PanelNotification | null>(
     null,
   );
   const [toast, setToast] = useState<string | null>(null);
+
+  const loadNotifications = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    const result = await fetchDoctorNotifications();
+    if (result.kind === "success") {
+      const items = mapApiNotifications(result.data.notifications);
+      setNotifications(items);
+      setSelectedId((current) => current || items[0]?.id || "");
+      setLoading(false);
+      return;
+    }
+    if (result.code === "not_configured") {
+      setNotifications(PANEL_NOTIFICATIONS);
+      setSelectedId(PANEL_NOTIFICATIONS[0]?.id ?? "");
+      setLoading(false);
+      return;
+    }
+    setNotifications([]);
+    setLoadError(result.message);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void loadNotifications();
+  }, [loadNotifications]);
 
   const searchTerm = [globalSearch, localSearch].filter(Boolean).join(" ");
 
@@ -87,31 +122,65 @@ export function NotificationsContent() {
 
   function selectNotification(id: string) {
     setSelectedId(id);
+    const target = notifications.find((item) => item.id === id);
+    if (!target?.unread) return;
     setNotifications((items) =>
       items.map((item) =>
-        item.id === id && item.unread ? { ...item, unread: false } : item,
+        item.id === id ? { ...item, unread: false } : item,
       ),
+    );
+    void markDoctorNotificationsRead({ ids: [id] });
+  }
+
+  async function toggleRead(id: string) {
+    const target = notifications.find((item) => item.id === id);
+    if (!target) return;
+
+    if (target.unread) {
+      setNotifications((items) =>
+        items.map((item) =>
+          item.id === id ? { ...item, unread: false } : item,
+        ),
+      );
+      const result = await markDoctorNotificationsRead({ ids: [id] });
+      if (result.kind !== "success") {
+        setNotifications((items) =>
+          items.map((item) =>
+            item.id === id ? { ...item, unread: true } : item,
+          ),
+        );
+        setToast(result.message);
+      }
+      return;
+    }
+
+    setNotifications((items) =>
+      items.map((item) => (item.id === id ? { ...item, unread: true } : item)),
     );
   }
 
-  function toggleRead(id: string) {
-    setNotifications((items) =>
-      items.map((item) =>
-        item.id === id ? { ...item, unread: !item.unread } : item,
-      ),
-    );
-  }
-
-  function markAllRead() {
+  async function markAllRead() {
     setNotifications((items) => items.map((item) => ({ ...item, unread: false })));
-    setToast("All notifications marked as read");
+    const result = await markDoctorNotificationsRead({ all: true });
+    if (result.kind === "success") {
+      setToast("All notifications marked as read");
+      return;
+    }
+    void loadNotifications();
+    setToast(result.message);
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     if (!deleteTarget) return;
-    setNotifications((items) => items.filter((n) => n.id !== deleteTarget.id));
+    const id = deleteTarget.id;
+    setNotifications((items) => items.filter((n) => n.id !== id));
     setDeleteTarget(null);
     setToast("Notification deleted");
+    const result = await dismissDoctorNotification(id);
+    if (result.kind !== "success") {
+      void loadNotifications();
+      setToast(result.message);
+    }
   }
 
   function resetFilters() {
@@ -141,14 +210,37 @@ export function NotificationsContent() {
           unreadCount={unreadCount}
         />
 
+        {loadError ? (
+          <div className="rounded-md border border-outline bg-surface-container p-gutter-md text-body-sm text-on-surface-variant">
+            Could not load notifications: {loadError}{" "}
+            <button
+              type="button"
+              onClick={() => void loadNotifications()}
+              className="font-medium text-primary hover:underline"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+
+        {loading ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-16">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden />
+            <p className="text-body-sm text-on-surface-variant">
+              Loading notifications…
+            </p>
+          </div>
+        ) : null}
+
         <div className="grid grid-cols-1 items-start gap-gutter-lg lg:grid-cols-12">
           <section
             aria-label="Notification Feed"
             className="flex min-w-0 flex-col gap-gutter-lg lg:col-span-7 xl:col-span-8"
           >
-            {filtered.length === 0 ? (
+            {!loading && filtered.length === 0 ? (
               <EmptyState onReset={resetFilters} />
-            ) : (
+            ) : null}
+            {!loading && filtered.length > 0 ? (
               <div className="flex flex-col gap-gutter-lg">
                 {GROUP_ORDER.map((group) => {
                   const items = filtered.filter((n) => n.group === group);
@@ -167,7 +259,7 @@ export function NotificationsContent() {
                   );
                 })}
               </div>
-            )}
+            ) : null}
           </section>
 
           <aside
@@ -635,15 +727,15 @@ function DetailMetaCard({ notification }: { notification: PanelNotification }) {
       {notification.patientName && notification.patientId ? (
         <MetaLinkRow
           label="Related Patient"
-          href={`/patients/${notification.patientId}`}
+          href={`/patients/${encodeURIComponent(notification.patientId)}`}
           value={`${notification.patientName} (${notification.patientId})`}
         />
       ) : null}
       {notification.appointmentId ? (
         <MetaLinkRow
           label="Appointment ID"
-          href={`/appointments/${notification.appointmentId}`}
-          value={`#${notification.appointmentId}`}
+          href={`/appointments/${encodeURIComponent(notification.appointmentId)}`}
+          value={`#${notification.bookingId ?? notification.appointmentId}`}
           mono
         />
       ) : null}
