@@ -4,6 +4,7 @@ import type {
 } from "@/lib/api/doctor-patients";
 import type {
   PanelPatient,
+  PatientNote,
   PatientStatus,
   PatientVisit,
 } from "@/lib/dashboard/mock-patients-data";
@@ -66,6 +67,36 @@ function normalizeStatus(status: string): PatientStatus {
   return "Active";
 }
 
+function mapVisitsFromApi(
+  visits: DoctorPatientDetailApi["visits"],
+): PatientVisit[] {
+  return visits.map((visit) => ({
+    id: visit.id,
+    bookingId: visit.bookingId,
+    date: formatDisplayDate(visit.appointmentDate),
+    time: visit.appointmentTimeLabel,
+    reason: visit.patientNotes?.trim() || "Consultation visit",
+    status: mapVisitStatus(visit.status),
+  }));
+}
+
+function mapDoctorNotesFromVisits(
+  visits: DoctorPatientDetailApi["visits"],
+): PatientNote[] {
+  return visits
+    .filter((visit) => visit.doctorCompletionNotes?.trim())
+    .map((visit) => {
+      const noteDate = visit.completedAt?.trim()
+        ? formatDisplayDate(visit.completedAt.slice(0, 10))
+        : formatDisplayDate(visit.appointmentDate);
+      return {
+        date: noteDate,
+        author: `Visit ${visit.bookingId || visit.id}`,
+        text: visit.doctorCompletionNotes?.trim() ?? "",
+      };
+    });
+}
+
 function mapVisitStatus(status: string): AppointmentListStatus {
   switch (status.trim().toLowerCase()) {
     case "completed":
@@ -118,17 +149,21 @@ export function mapSummaryToPanelPatient(
   };
 }
 
+export function mapDetailToPanelPatient(
+  detail: DoctorPatientDetailApi,
+): PanelPatient {
+  const base = mapSummaryToPanelPatient(detail);
+  const visits = mapVisitsFromApi(detail.visits);
+  const notes = mapDoctorNotesFromVisits(detail.visits);
+  return { ...base, visits, notes };
+}
+
 export function mapDetailToPatientProfile(
   detail: DoctorPatientDetailApi,
 ): PatientProfile {
   const base = mapSummaryToPanelPatient(detail);
-  const visits: PatientVisit[] = detail.visits.map((visit) => ({
-    id: visit.bookingId || visit.id,
-    date: formatDisplayDate(visit.appointmentDate),
-    time: visit.appointmentTimeLabel,
-    reason: visit.patientNotes?.trim() || "Consultation visit",
-    status: mapVisitStatus(visit.status),
-  }));
+  const visits = mapVisitsFromApi(detail.visits);
+  const notes = mapDoctorNotesFromVisits(detail.visits);
 
   const completed = detail.visits.filter(
     (v) => v.status.trim().toLowerCase() === "completed",
@@ -165,6 +200,7 @@ export function mapDetailToPatientProfile(
     ...base,
     id: detail.id,
     visits,
+    notes,
     registeredDate: detail.firstBookedAt
       ? formatDisplayDate(detail.firstBookedAt.slice(0, 10))
       : "—",
@@ -186,7 +222,8 @@ export function mapDetailToPatientProfile(
     medicationsDetailed: [],
     previousHistory: "Visit history from your clinic appointments on Speed247.",
     appointmentHistory: detail.visits.map((visit) => ({
-      id: visit.bookingId || visit.id,
+      id: visit.id,
+      bookingId: visit.bookingId,
       date: formatDisplayDate(visit.appointmentDate),
       year: visit.appointmentDate.slice(0, 4),
       daysAgo: daysSince(visit.appointmentDate),

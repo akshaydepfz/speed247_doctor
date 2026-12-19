@@ -24,6 +24,8 @@ export type DoctorPatientVisitApi = {
   appointmentTimeLabel: string;
   consultType: string;
   patientNotes?: string;
+  doctorCompletionNotes?: string;
+  completedAt?: string | null;
   consultationFeeInr: number;
 };
 

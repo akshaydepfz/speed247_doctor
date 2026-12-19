@@ -10,6 +10,7 @@ export type PatientVitals = {
 
 export type PatientVisit = {
   id: string;
+  bookingId?: string;
   date: string;
   time: string;
   reason: string;

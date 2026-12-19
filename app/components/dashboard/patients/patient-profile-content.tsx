@@ -6,8 +6,6 @@ import { Loader2 } from "lucide-react";
 import { fetchDoctorPatientDetail } from "@/lib/api/doctor-patients";
 import { mapDetailToPatientProfile } from "@/lib/dashboard/doctor-patient-mapper";
 import {
-  Activity,
-  AlertTriangle,
   ArrowLeft,
   Calendar,
   CalendarDays,
@@ -18,14 +16,12 @@ import {
   Eye,
   FilePlus,
   FileText,
-  History,
   Image as ImageIcon,
   Lock,
   Mail,
   MapPin,
   Pencil,
   Phone,
-  Pill,
   Save,
   XCircle,
 } from "lucide-react";
@@ -62,7 +58,7 @@ export function PatientProfileContent({ patientId }: { patientId: string }) {
     if (result.kind === "success") {
       const mapped = mapDetailToPatientProfile(result.data);
       setBaseProfile(mapped);
-      setNotes(mapped.notes);
+      setNotes([...mapped.notes]);
       setLoading(false);
       return;
     }
@@ -169,7 +165,6 @@ export function PatientProfileContent({ patientId }: { patientId: string }) {
       <div className="grid grid-cols-1 items-start gap-gutter-lg xl:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-gutter-lg xl:col-span-8">
           <PatientInfoSection profile={profile} />
-          <MedicalHistorySection profile={profile} />
           <AppointmentHistorySection
             appointments={filteredAppointments}
             aptStatus={aptStatus}
@@ -206,7 +201,7 @@ function ProfileHeader({ profile }: { profile: PatientProfile }) {
               {profile.name}
             </h1>
             <span className="rounded border border-outline bg-surface-container-low px-2 py-0.5 font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-on-surface tabular-nums">
-              {profile.id}
+              {profile.displayId ?? profile.id}
             </span>
             <span className="inline-flex items-center rounded-full bg-success-container px-2 py-0.5 text-label-sm font-semibold text-on-success-container">
               {statusHeaderLabel(profile.status)}
@@ -377,108 +372,6 @@ function FieldColumn({
   );
 }
 
-function MedicalHistorySection({ profile }: { profile: PatientProfile }) {
-  return (
-    <section className="flex flex-col gap-gutter-md rounded-md border border-outline bg-surface-container p-gutter-md lg:p-gutter-lg">
-      <SectionHeader
-        title="Medical History"
-        subtitle="Recorded Clinical Profile"
-      />
-      <div className="grid grid-cols-1 gap-gutter-md md:grid-cols-2">
-        <div className="flex flex-col gap-2 rounded border border-outline bg-surface-container-low p-gutter-md">
-          <SectionIconTitle icon={Activity} title="Medical Conditions" />
-          {profile.conditionsDetailed.map((item) => (
-            <div key={item.name} className="flex flex-col pt-1">
-              <span className="text-label-lg font-medium text-on-surface">
-                {item.name}
-              </span>
-              <span className="text-body-sm text-on-surface-variant">
-                {item.detail}
-              </span>
-            </div>
-          ))}
-        </div>
-        <div className="flex flex-col gap-2 rounded border border-outline bg-surface-container-low p-gutter-md">
-          <SectionIconTitle
-            icon={AlertTriangle}
-            title="Allergies"
-            iconClass="text-warning"
-          />
-          {profile.allergiesDetailed.map((item) => (
-            <div
-              key={item.name}
-              className="flex items-start justify-between gap-2 pt-1"
-            >
-              <div className="flex flex-col">
-                <span className="text-label-lg font-medium text-on-surface">
-                  {item.name}
-                </span>
-                <span className="text-body-sm text-on-surface-variant">
-                  {item.reaction}
-                </span>
-              </div>
-              <span className="shrink-0 rounded-full bg-warning-container px-2 py-0.5 text-label-sm font-semibold text-on-warning-container">
-                {item.severity}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <MedBlock profile={profile} />
-      <PrevHistoryBlock profile={profile} />
-    </section>
-  );
-}
-
-function SectionIconTitle({
-  icon: Icon,
-  title,
-  iconClass = "text-primary",
-}: {
-  icon: typeof Activity;
-  title: string;
-  iconClass?: string;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <Icon className={`h-4 w-4 ${iconClass}`} aria-hidden />
-      <h3 className="text-title-md font-semibold text-on-surface">{title}</h3>
-    </div>
-  );
-}
-
-function MedBlock({ profile }: { profile: PatientProfile }) {
-  return (
-    <div className="flex flex-col gap-2 rounded border border-outline bg-surface-container-low p-gutter-md">
-      <SectionIconTitle icon={Pill} title="Current Medications" iconClass="text-secondary" />
-      <div className="grid grid-cols-1 gap-gutter-sm pt-1 sm:grid-cols-2">
-        {profile.medicationsDetailed.map((med) => (
-          <div
-            key={med.name}
-            className="flex flex-col gap-0.5 rounded border border-outline bg-surface-container p-2.5"
-          >
-            <span className="text-label-lg font-medium text-on-surface">
-              {med.name}
-            </span>
-            <span className="text-body-sm text-on-surface-variant">{med.sig}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function PrevHistoryBlock({ profile }: { profile: PatientProfile }) {
-  return (
-    <div className="flex flex-col gap-1.5 rounded border border-outline bg-surface-container-low p-gutter-md">
-      <SectionIconTitle icon={History} title="Previous Medical History" />
-      <p className="text-body-sm text-on-surface-variant">
-        {profile.previousHistory}
-      </p>
-    </div>
-  );
-}
-
 function AppointmentHistorySection({
   appointments,
   aptStatus,
@@ -594,7 +487,7 @@ function AppointmentRow({ apt }: { apt: PatientProfileAppointment }) {
   return (
     <tr className="transition-colors hover:bg-surface-container-low">
       <td className="px-gutter-md py-3 font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-primary tabular-nums">
-        {apt.id}
+        {apt.bookingId ?? apt.id}
       </td>
       <td className="px-gutter-md py-3 text-body-sm text-on-surface tabular-nums whitespace-nowrap">
         {apt.date}
@@ -778,6 +671,11 @@ function DoctorNotesSection({
         </span>
       </div>
       <div className="flex flex-col gap-gutter-sm">
+        {notes.length === 0 ? (
+          <p className="rounded border border-dashed border-outline p-gutter-md text-center text-body-sm text-on-surface-variant">
+            No notes yet. Completion notes from finished appointments appear here automatically.
+          </p>
+        ) : null}
         {notes.map((note) => (
           <div
             key={`${note.date}-${note.text.slice(0, 24)}`}

@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useState } from "react";
-import { FileText, Lock, Mail, MapPin, Phone, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { FileText, Loader2, Lock, Mail, MapPin, Phone, X } from "lucide-react";
+import { fetchDoctorPatientDetail } from "@/lib/api/doctor-patients";
+import { mapDetailToPanelPatient } from "@/lib/dashboard/doctor-patient-mapper";
 import type { PanelPatient } from "@/lib/dashboard/mock-patients-data";
 import { PatientStatusBadge } from "./patient-status-badge";
 
 const TABS = [
-  { id: "overview", label: "Medical Overview" },
   { id: "visits", label: "Clinic Visits" },
   { id: "prescriptions", label: "Prescriptions" },
   { id: "documents", label: "Documents" },
@@ -24,7 +25,26 @@ export function PatientProfileDrawer({
   patient: PanelPatient;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<DrawerTab>("overview");
+  const [tab, setTab] = useState<DrawerTab>("visits");
+  const [record, setRecord] = useState<PanelPatient>(patient);
+  const [loadingDetail, setLoadingDetail] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setRecord(patient);
+    setLoadingDetail(true);
+    void (async () => {
+      const result = await fetchDoctorPatientDetail(patient.id);
+      if (cancelled) return;
+      if (result.kind === "success") {
+        setRecord(mapDetailToPanelPatient(result.data));
+      }
+      setLoadingDetail(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [patient]);
 
   return (
     <>
@@ -41,17 +61,30 @@ export function PatientProfileDrawer({
         className="fixed top-0 right-0 z-50 flex min-h-screen w-full max-w-2xl flex-col border-l border-outline bg-surface-container shadow-lg"
       >
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <DrawerHeader patient={patient} onClose={onClose} />
-          <ContactStrip patient={patient} />
+          <DrawerHeader patient={record} onClose={onClose} />
+          <ContactStrip patient={record} />
           <TabBar tab={tab} onTabChange={setTab} />
           <div className="flex flex-col gap-gutter-lg p-gutter-lg">
-            {tab === "overview" ? <OverviewTab patient={patient} /> : null}
-            {tab === "visits" ? <VisitsTab patient={patient} /> : null}
-            {tab === "prescriptions" ? (
-              <PrescriptionsTab patient={patient} />
+            {loadingDetail ? (
+              <div className="flex flex-col items-center justify-center gap-2 py-12">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden />
+                <p className="text-body-sm text-on-surface-variant">
+                  Loading visit history…
+                </p>
+              </div>
             ) : null}
-            {tab === "documents" ? <DocumentsTab patient={patient} /> : null}
-            {tab === "notes" ? <NotesTab patient={patient} /> : null}
+            {!loadingDetail && tab === "visits" ? (
+              <VisitsTab patient={record} />
+            ) : null}
+            {!loadingDetail && tab === "prescriptions" ? (
+              <PrescriptionsTab patient={record} />
+            ) : null}
+            {!loadingDetail && tab === "documents" ? (
+              <DocumentsTab patient={record} />
+            ) : null}
+            {!loadingDetail && tab === "notes" ? (
+              <NotesTab patient={record} />
+            ) : null}
           </div>
         </div>
 
@@ -63,7 +96,7 @@ export function PatientProfileDrawer({
             Schedule Visit
           </button>
           <Link
-            href={`/patients/${patient.id}`}
+            href={`/patients/${encodeURIComponent(record.id)}`}
             className="rounded bg-primary px-4 py-2 text-label-lg font-medium text-on-primary hover:bg-dark-teal"
           >
             View Full Patient Profile
@@ -99,11 +132,11 @@ function DrawerHeader({
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-on-surface-variant tabular-nums">
-              {patient.id}
+              {patient.displayId ?? patient.id}
             </span>
             <span className="text-outline-strong">·</span>
             <span className="text-body-sm text-on-surface-variant tabular-nums">
-              {patient.age} yrs · {patient.gender} · {patient.bloodGroup}
+              {patient.age} yrs · {patient.gender}
             </span>
           </div>
         </div>
@@ -136,7 +169,7 @@ function ContactStrip({ patient }: { patient: PanelPatient }) {
       <div className="flex min-w-0 items-center gap-2">
         <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
         <span className="truncate text-body-sm text-on-surface">
-          {patient.address}
+          {patient.address !== "—" ? patient.address : "Address on file at booking"}
         </span>
       </div>
     </div>
@@ -176,79 +209,9 @@ function TabBar({
   );
 }
 
-function OverviewTab({ patient }: { patient: PanelPatient }) {
-  return (
-    <InputColumn>
-      <OverviewGrid patient={patient} />
-      <VitalsBlock patient={patient} />
-      <div className="flex flex-col gap-gutter-xs rounded border border-outline bg-surface-container p-gutter-md">
-        <span className="text-title-md font-semibold text-on-surface">
-          Active Medications
-        </span>
-        <p className="text-body-sm text-on-surface-variant">{patient.medications}</p>
-      </div>
-    </InputColumn>
-  );
-}
-
-function OverviewGrid({ patient }: { patient: PanelPatient }) {
-  return (
-    <div className="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
-      <InfoCard label="Allergies" value={patient.allergies} />
-      <InfoCard label="Chronic Conditions" value={patient.conditions} />
-    </div>
-  );
-}
-
-function InfoCard({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-col gap-1.5 rounded border border-outline bg-surface-container-low p-gutter-md">
-      <span className="text-label-sm font-semibold text-on-surface-variant uppercase">
-        {label}
-      </span>
-      <span className="text-body-md text-on-surface">{value}</span>
-    </div>
-  );
-}
-
-function VitalsBlock({ patient }: { patient: PanelPatient }) {
-  return (
-    <div className="flex flex-col gap-gutter-sm rounded border border-outline bg-surface-container p-gutter-md">
-      <div className="flex items-center justify-between">
-        <span className="text-title-md font-semibold text-on-surface">
-          Last Clinic Vitals
-        </span>
-        <span className="text-body-sm text-on-surface-variant tabular-nums">
-          Recorded {patient.vitals.date}
-        </span>
-      </div>
-      <div className="grid grid-cols-2 gap-gutter-sm pt-1 sm:grid-cols-4">
-        {[
-          ["Blood Pressure", patient.vitals.bp],
-          ["Heart Rate", patient.vitals.hr],
-          ["SpO2", patient.vitals.spo2],
-          ["BMI", patient.vitals.bmi],
-        ].map(([label, value]) => (
-          <div
-            key={label}
-            className="flex flex-col rounded border border-outline bg-surface-container-low p-2.5"
-          >
-            <span className="text-label-sm font-semibold text-on-surface-variant">
-              {label}
-            </span>
-            <span className="text-title-md font-semibold text-on-surface tabular-nums">
-              {value}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function VisitsTab({ patient }: { patient: PanelPatient }) {
   if (patient.visits.length === 0) {
-    return <EmptyTab message="No clinic visits on record." />;
+    return <EmptyTab message="No clinic visits on record yet." />;
   }
   return (
     <InputColumn>
@@ -267,10 +230,10 @@ function VisitsTab({ patient }: { patient: PanelPatient }) {
           </div>
           <p className="mt-1 text-body-sm text-on-surface-variant">{visit.reason}</p>
           <Link
-            href={`/appointments/${visit.id}`}
-            className="mt-2 inline-block text-label-sm font-medium text-primary hover:text-secondary"
+            href={`/appointments/${encodeURIComponent(visit.id)}`}
+            className="mt-2 inline-block font-[family-name:var(--font-jetbrains-mono)] text-label-sm font-medium text-primary hover:text-secondary"
           >
-            {visit.id}
+            {visit.bookingId ?? visit.id}
           </Link>
         </div>
       ))}
@@ -280,7 +243,7 @@ function VisitsTab({ patient }: { patient: PanelPatient }) {
 
 function PrescriptionsTab({ patient }: { patient: PanelPatient }) {
   if (patient.prescriptions.length === 0) {
-    return <EmptyTab message="No active prescriptions." />;
+    return <EmptyTab message="No prescriptions issued yet. Completed visits with uploaded prescriptions appear on the appointment." />;
   }
   return (
     <InputColumn>
@@ -302,7 +265,7 @@ function PrescriptionsTab({ patient }: { patient: PanelPatient }) {
 
 function DocumentsTab({ patient }: { patient: PanelPatient }) {
   if (patient.documents.length === 0) {
-    return <EmptyTab message="No documents uploaded." />;
+    return <EmptyTab message="No documents on file. Patient uploads appear on individual appointments." />;
   }
   return (
     <InputColumn>
@@ -335,17 +298,30 @@ function DocumentsTab({ patient }: { patient: PanelPatient }) {
 }
 
 function NotesTab({ patient }: { patient: PanelPatient }) {
+  if (patient.notes.length === 0) {
+    return (
+      <InputColumn>
+        <div className="flex items-center gap-2 rounded border border-outline bg-surface-container-low p-3">
+          <Lock className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+          <span className="text-body-sm text-on-surface-variant">
+            Notes you add when completing an appointment appear here for this patient.
+          </span>
+        </div>
+        <EmptyTab message="No doctor notes yet. Mark a visit completed with notes to see them here." />
+      </InputColumn>
+    );
+  }
   return (
     <InputColumn>
       <div className="flex items-center gap-2 rounded border border-outline bg-surface-container-low p-3">
         <Lock className="h-4 w-4 shrink-0 text-primary" aria-hidden />
         <span className="text-body-sm text-on-surface-variant">
-          Private clinical notes visible only to authorized care team members.
+          From completed clinic appointments (completion notes).
         </span>
       </div>
       {patient.notes.map((note) => (
         <div
-          key={`${note.date}-${note.author}`}
+          key={`${note.date}-${note.author}-${note.text.slice(0, 24)}`}
           className="rounded border border-outline p-gutter-md"
         >
           <div className="flex items-baseline justify-between gap-2">

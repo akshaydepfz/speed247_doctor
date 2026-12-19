@@ -7,6 +7,7 @@ import {
 
 export type PatientProfileAppointment = {
   id: string;
+  bookingId?: string;
   date: string;
   year: string;
   daysAgo: number;
