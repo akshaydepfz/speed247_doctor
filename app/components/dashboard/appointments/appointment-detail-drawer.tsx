@@ -1,7 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { FileText, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { FileText, Loader2, X } from "lucide-react";
+import { fetchDoctorAppointmentDetail } from "@/lib/api/doctor-appointments";
+import type { AppointmentDocument } from "@/lib/dashboard/appointment-details-data";
+import { mapMedicalDocumentUrls } from "@/lib/dashboard/doctor-appointment-mapper";
 import type { PanelAppointment } from "@/lib/dashboard/mock-appointments-data";
 import { AppointmentStatusBadge } from "../appointment-status-badge";
 
@@ -42,6 +46,31 @@ export function AppointmentDetailDrawer({
   onConfirmCancel,
   onPrimaryAction,
 }: AppointmentDetailDrawerProps) {
+  const [documents, setDocuments] = useState<AppointmentDocument[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!appointment?.id) {
+      setDocuments([]);
+      return;
+    }
+    let cancelled = false;
+    setDocumentsLoading(true);
+    void (async () => {
+      const result = await fetchDoctorAppointmentDetail(appointment.id);
+      if (cancelled) return;
+      if (result.kind === "success") {
+        setDocuments(mapMedicalDocumentUrls(result.data.medicalDocumentUrls ?? []));
+      } else {
+        setDocuments([]);
+      }
+      setDocumentsLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [appointment?.id]);
+
   if (!appointment) return null;
 
   const primary = getPrimaryAction(appointment.status);
@@ -157,20 +186,42 @@ export function AppointmentDetailDrawer({
           <p className="text-label-sm font-semibold text-on-surface-variant uppercase">
             Uploaded Documents
           </p>
-          <div className="flex items-center justify-between gap-gutter-sm rounded border border-outline p-2.5 hover:bg-surface-container-low">
-            <div className="flex min-w-0 items-center gap-gutter-sm">
-              <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-              <span className="truncate text-body-sm text-on-surface">
-                BP_Home_Log_Dec2026.pdf
-              </span>
+          {documentsLoading ? (
+            <div className="flex items-center gap-gutter-sm text-body-sm text-on-surface-variant">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden />
+              Loading documents…
             </div>
-            <button
-              type="button"
-              className="shrink-0 text-label-sm font-medium text-primary hover:text-secondary"
-            >
-              Open
-            </button>
-          </div>
+          ) : documents.length === 0 ? (
+            <p className="rounded border border-outline bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant">
+              No medical documents were uploaded for this appointment.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-gutter-sm">
+              {documents.map((doc) => (
+                <li
+                  key={doc.id}
+                  className="flex items-center justify-between gap-gutter-sm rounded border border-outline p-2.5 hover:bg-surface-container-low"
+                >
+                  <div className="flex min-w-0 items-center gap-gutter-sm">
+                    <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+                    <span className="truncate text-body-sm text-on-surface">
+                      {doc.name}
+                    </span>
+                  </div>
+                  {doc.url ? (
+                    <a
+                      href={doc.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 text-label-sm font-medium text-primary hover:text-secondary"
+                    >
+                      Open
+                    </a>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
 
           {showCancelConfirm ? (
             <div className="flex flex-col gap-gutter-sm rounded border border-error bg-error-container p-gutter-md">

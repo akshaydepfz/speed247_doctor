@@ -12,6 +12,7 @@ export type AppointmentDocument = {
   name: string;
   meta: string;
   variant: "pdf" | "image";
+  url?: string;
 };
 
 export type AppointmentDetail = {
@@ -143,14 +144,7 @@ function buildDetailFromList(item: PanelAppointment): AppointmentDetail {
     allergies: "None reported",
     medications: "Current medications on file.",
     previousAppointment: "Prior visits available in chart.",
-    documents: [
-      {
-        id: "doc-default",
-        name: "BP_Home_Log_Dec2026.pdf",
-        meta: "PDF · Uploaded recently",
-        variant: "pdf",
-      },
-    ],
+    documents: [],
     paymentMethod: "Card on file",
     transactionRef: "TXN-0000000",
     ...override,

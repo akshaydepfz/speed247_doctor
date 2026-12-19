@@ -3,7 +3,10 @@ import type {
   DoctorAppointmentSummaryApi,
   DoctorAppointmentStatusApi,
 } from "@/lib/api/doctor-appointments";
-import type { AppointmentDetail } from "@/lib/dashboard/appointment-details-data";
+import type {
+  AppointmentDetail,
+  AppointmentDocument,
+} from "@/lib/dashboard/appointment-details-data";
 import {
   mapApiStatusToWorkflow,
   type AppointmentWorkflowStatus,
@@ -154,21 +157,32 @@ export function enrichPanelAppointmentFromDetail(
   };
 }
 
+export function mapMedicalDocumentUrls(urls: string[]): AppointmentDocument[] {
+  return urls
+    .map((raw) => raw.trim())
+    .filter(Boolean)
+    .map((url, index) => {
+      const pathSegment = url.split("/").pop()?.split("?")[0] ?? "";
+      const fileName = decodeURIComponent(pathSegment) || `document-${index + 1}`;
+      const lower = fileName.toLowerCase();
+      const isPdf = lower.endsWith(".pdf");
+      const isImage = /\.(png|jpe?g|gif|webp|bmp)$/i.test(lower);
+      return {
+        id: `doc-${index + 1}`,
+        name: fileName,
+        meta: `${isPdf ? "PDF" : isImage ? "Image" : "File"} · Shared by patient`,
+        variant: isImage && !isPdf ? ("image" as const) : ("pdf" as const),
+        url,
+      };
+    });
+}
+
 export function mapDetailToAppointmentDetail(
   detail: DoctorAppointmentDetailApi,
 ): AppointmentDetail {
   const workflowStatus = mapApiStatusToWorkflow(detail.status);
   const fee = formatInrFee(detail.consultationFeeInr);
-  const documents = detail.medicalDocumentUrls.map((url, index) => {
-    const fileName = url.split("/").pop() ?? `document-${index + 1}`;
-    const isPdf = fileName.toLowerCase().endsWith(".pdf");
-    return {
-      id: `doc-${index + 1}`,
-      name: fileName,
-      meta: `${isPdf ? "PDF" : "File"} · Shared by patient`,
-      variant: isPdf ? ("pdf" as const) : ("image" as const),
-    };
-  });
+  const documents = mapMedicalDocumentUrls(detail.medicalDocumentUrls ?? []);
 
   return {
     aptId: detail.bookingId || detail.id,

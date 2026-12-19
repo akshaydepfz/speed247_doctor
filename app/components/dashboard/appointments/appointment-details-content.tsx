@@ -630,6 +630,11 @@ function DocumentsSection({
           {detail.documents.length} files
         </span>
       </header>
+      {detail.documents.length === 0 ? (
+        <p className="text-body-sm text-on-surface-variant">
+          No medical documents were uploaded for this appointment.
+        </p>
+      ) : (
       <ul className="divide-y divide-outline">
         {detail.documents.map((doc) => (
           <li
@@ -660,22 +665,25 @@ function DocumentsSection({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-gutter-sm">
-              <button
-                type="button"
-                className="rounded border border-outline bg-surface-container px-2.5 py-1 text-label-sm font-semibold text-on-surface hover:bg-surface-container-low"
-              >
-                Preview
-              </button>
-              <button
-                type="button"
-                className="rounded border border-outline bg-surface-container px-2.5 py-1 text-label-sm font-semibold text-primary hover:bg-surface-container-low"
-              >
-                Download
-              </button>
+              {doc.url ? (
+                <a
+                  href={doc.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded border border-outline bg-surface-container px-2.5 py-1 text-label-sm font-semibold text-primary hover:bg-surface-container-low"
+                >
+                  Open
+                </a>
+              ) : (
+                <span className="text-label-sm text-on-surface-variant">
+                  Unavailable
+                </span>
+              )}
             </div>
           </li>
         ))}
       </ul>
+      )}
     </section>
   );
 }
