@@ -32,6 +32,7 @@ import {
   mapDetailToAppointmentDetail,
   workflowStatusToApiStatus,
 } from "@/lib/dashboard/doctor-appointment-mapper";
+import { buildTimelineFromAppointmentDetail } from "@/lib/dashboard/appointment-timeline";
 import {
   mapApiStatusToWorkflow,
   timelineForWorkflow,
@@ -98,16 +99,7 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
         const workflow = mapApiStatusToWorkflow(result.data.status);
         setDetail(mapDetailToAppointmentDetail(result.data));
         setWorkflowStatus(workflow);
-        setTimeline(
-          result.data.timeline.length > 0
-            ? result.data.timeline
-            : timelineForWorkflow(workflow).map((step) => ({
-                id: step.id,
-                title: step.title,
-                time: step.time,
-                complete: step.complete,
-              })),
-        );
+        setTimeline(buildTimelineFromAppointmentDetail(result.data));
         setAppointmentUuid(result.data.id);
         setLoading(false);
         return;
@@ -216,16 +208,7 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
     const workflow = mapApiStatusToWorkflow(result.data.status);
     setDetail(mapDetailToAppointmentDetail(result.data));
     setWorkflowStatus(workflow);
-    setTimeline(
-      result.data.timeline.length > 0
-        ? result.data.timeline
-        : timelineForWorkflow(workflow).map((step) => ({
-            id: step.id,
-            title: step.title,
-            time: step.time,
-            complete: step.complete,
-          })),
-    );
+    setTimeline(buildTimelineFromAppointmentDetail(result.data));
     setPendingStatus(null);
     setToastMessage(`Appointment status updated to ${pendingStatus}.`);
   }

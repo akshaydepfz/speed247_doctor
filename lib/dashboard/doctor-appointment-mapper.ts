@@ -7,6 +7,7 @@ import type {
   AppointmentDetail,
   AppointmentDocument,
 } from "@/lib/dashboard/appointment-details-data";
+import { formatAppointmentInstantLabel } from "@/lib/dashboard/appointment-timeline";
 import {
   mapApiStatusToWorkflow,
   type AppointmentWorkflowStatus,
@@ -92,16 +93,7 @@ function formatInrFee(amount: number): string {
 }
 
 function formatInstantLabel(iso?: string | null): string {
-  if (!iso) return "—";
-  const parsed = Date.parse(iso);
-  if (Number.isNaN(parsed)) return "—";
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(parsed));
+  return formatAppointmentInstantLabel(iso);
 }
 
 export function mapSummaryToPanelAppointment(
