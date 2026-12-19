@@ -83,13 +83,15 @@ export async function loginDoctorWithIdToken(
       kind: "error",
       code: "not_configured",
       message:
-        "The doctor API is not configured. Set NEXT_PUBLIC_API_BASE_URL in your environment.",
+        "The doctor API is not configured. Set BACKEND_API_URL on the server.",
     };
   }
 
   try {
     const response = await fetch(`${baseUrl}/api/v1/doctor/auth/login`, {
       method: "POST",
+      cache: "no-store",
+      credentials: "same-origin",
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",

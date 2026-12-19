@@ -146,7 +146,7 @@ export async function submitDoctorApplication(
       kind: "error",
       code: "not_configured",
       message:
-        "Application submission is not connected yet. Configure NEXT_PUBLIC_API_BASE_URL or NEXT_PUBLIC_DOCTOR_APPLICATION_SUBMIT_URL.",
+        "Application submission is not connected yet. Set BACKEND_API_URL on the server.",
     };
   }
 

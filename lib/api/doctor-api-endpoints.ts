@@ -1,32 +1,44 @@
-import { getApiBaseUrl, isApiBaseConfigured } from "./api-config";
+import {
+  getApiBaseUrl,
+  isApiBaseConfigured,
+  joinApiUrl,
+} from "./api-config";
 
-function joinPath(base: string, path: string): string {
-  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+function resolveOptionalPathOverride(
+  envValue: string | undefined,
+  defaultApiPath: string,
+): string | undefined {
+  const override = envValue?.trim();
+  if (override) {
+    if (override.startsWith("http://") || override.startsWith("https://")) {
+      return undefined;
+    }
+    return override.startsWith("/") ? override : `/${override}`;
+  }
+  const base = getApiBaseUrl();
+  if (!base) return undefined;
+  return joinApiUrl(base, defaultApiPath);
 }
 
 export function getDoctorDocumentUploadUrl(): string | undefined {
-  const override = process.env.NEXT_PUBLIC_SECURE_DOCUMENT_UPLOAD_URL?.trim();
-  if (override) return override;
-  const base = getApiBaseUrl();
-  if (!base) return undefined;
-  return joinPath(base, "/api/v1/doctor/documents/upload");
+  return resolveOptionalPathOverride(
+    process.env.NEXT_PUBLIC_SECURE_DOCUMENT_UPLOAD_URL,
+    "/api/v1/doctor/documents/upload",
+  );
 }
 
 export function getDoctorApplicationSubmitUrl(): string | undefined {
-  const override = process.env.NEXT_PUBLIC_DOCTOR_APPLICATION_SUBMIT_URL?.trim();
-  if (override) return override;
-  const base = getApiBaseUrl();
-  if (!base) return undefined;
-  return joinPath(base, "/api/v1/doctor/registration/application");
+  return resolveOptionalPathOverride(
+    process.env.NEXT_PUBLIC_DOCTOR_APPLICATION_SUBMIT_URL,
+    "/api/v1/doctor/registration/application",
+  );
 }
 
 export function getDoctorRegistrationStatusUrl(): string | undefined {
-  const override =
-    process.env.NEXT_PUBLIC_DOCTOR_REGISTRATION_STATUS_URL?.trim();
-  if (override) return override;
-  const base = getApiBaseUrl();
-  if (!base) return undefined;
-  return joinPath(base, "/api/v1/doctor/registration/status");
+  return resolveOptionalPathOverride(
+    process.env.NEXT_PUBLIC_DOCTOR_REGISTRATION_STATUS_URL,
+    "/api/v1/doctor/registration/status",
+  );
 }
 
 export function isDoctorApiConfigured(): boolean {

@@ -1,5 +1,5 @@
 import { getFirebaseAuth } from "@/lib/firebase";
-import { getApiBaseUrl } from "./api-config";
+import { getApiBaseUrl, joinApiUrl } from "./api-config";
 
 export async function getFirebaseIdToken(
   forceRefresh = false,
@@ -14,16 +14,29 @@ export async function getFirebaseIdToken(
   }
 }
 
+function resolveRequestUrl(path: string): string {
+  if (path.startsWith("http://") || path.startsWith("https://")) {
+    throw new Error(
+      "Direct backend URLs are not allowed from the browser. Use /api/backend paths.",
+    );
+  }
+  if (path.startsWith("/")) {
+    return path;
+  }
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    throw new Error(
+      "API proxy is not available. Set BACKEND_API_URL on the server.",
+    );
+  }
+  return joinApiUrl(baseUrl, path);
+}
+
 export async function authenticatedApiFetch(
   path: string,
   init: RequestInit = {},
 ): Promise<Response> {
-  const baseUrl = getApiBaseUrl();
-  const isAbsolute = path.startsWith("http");
-  if (!isAbsolute && !baseUrl) {
-    throw new Error("NEXT_PUBLIC_API_BASE_URL is not configured.");
-  }
-
+  const url = resolveRequestUrl(path);
   const token = await getFirebaseIdToken();
   const headers = new Headers(init.headers);
 
@@ -34,6 +47,10 @@ export async function authenticatedApiFetch(
     headers.set("Accept", "application/json");
   }
 
-  const url = isAbsolute ? path : `${baseUrl}${path}`;
-  return fetch(url, { ...init, headers });
+  return fetch(url, {
+    ...init,
+    headers,
+    credentials: "same-origin",
+    cache: "no-store",
+  });
 }

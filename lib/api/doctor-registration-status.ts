@@ -36,7 +36,7 @@ export async function fetchDoctorRegistrationStatus(): Promise<DoctorRegistratio
       kind: "error",
       code: "not_configured",
       message:
-        "Registration status API is not configured. Set NEXT_PUBLIC_API_BASE_URL or NEXT_PUBLIC_DOCTOR_REGISTRATION_STATUS_URL.",
+        "Registration status API is not configured. Set BACKEND_API_URL on the server.",
     };
   }
 
