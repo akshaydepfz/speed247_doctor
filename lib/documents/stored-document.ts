@@ -11,6 +11,8 @@ export type StoredDocumentFile = {
   status: "uploaded";
   /** Opaque private storage reference returned by the Go upload API when available. */
   storageKey?: string | null;
+  /** Public HTTPS URL after presign confirm (stored on doctors row server-side). */
+  fileUrl?: string | null;
 };
 
 export function formatFileSize(bytes: number): string {

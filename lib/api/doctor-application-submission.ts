@@ -15,6 +15,7 @@ export type DoctorApplicationDocumentSummary = {
   fileSize: number;
   mimeType: string;
   storageKey?: string | null;
+  fileUrl?: string | null;
 };
 
 export type DoctorApplicationPayload = {
@@ -25,6 +26,7 @@ export type DoctorApplicationPayload = {
   personal: Omit<PersonalDetailsDraft, "profilePhotoDataUrl"> & {
     hasProfilePhoto: boolean;
     profilePhotoStorageKey?: string | null;
+    profilePhotoUrl?: string | null;
   };
   medicalRegistration: MedicalRegistrationDraft;
   professional: ProfessionalDetailsDraft;
@@ -55,6 +57,7 @@ function summarizeDocuments(draft: DocumentsDraft): DoctorApplicationDocumentSum
       fileSize: number;
       mimeType: string;
       storageKey?: string | null;
+      fileUrl?: string | null;
     } | null,
   ) => {
     if (!file) return;
@@ -64,6 +67,7 @@ function summarizeDocuments(draft: DocumentsDraft): DoctorApplicationDocumentSum
       fileSize: file.fileSize,
       mimeType: file.mimeType,
       storageKey: file.storageKey ?? null,
+      fileUrl: file.fileUrl ?? null,
     });
   };
 
@@ -136,6 +140,7 @@ export function buildDoctorApplicationPayload(input: {
       fileSize: 0,
       mimeType: "image/jpeg",
       storageKey,
+      fileUrl: personalWithoutBlob.profilePhotoUrl ?? null,
     });
   }
 
@@ -147,6 +152,7 @@ export function buildDoctorApplicationPayload(input: {
     personal: {
       ...personalWithoutBlob,
       profilePhotoStorageKey: storageKey,
+      profilePhotoUrl: personalWithoutBlob.profilePhotoUrl ?? null,
       hasProfilePhoto: Boolean(
         profilePhotoDataUrl ||
           input.documents.professionalProfilePhoto ||

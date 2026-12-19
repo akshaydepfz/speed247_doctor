@@ -25,6 +25,8 @@ import {
   type OnboardingPersistenceState,
   type ProfessionalDetailsDraft,
 } from "@/lib/onboarding/onboarding-persistence";
+import { isApiBaseConfigured } from "@/lib/api/api-config";
+import { syncProfessionalRegistrationStep } from "@/lib/api/doctor-registration-sync";
 import {
   professionalDetailsDraftSchema,
   professionalDetailsSubmitSchema,
@@ -102,7 +104,7 @@ export function ProfessionalDetailsForm() {
     }
   }
 
-  function handleContinue(values: ProfessionalDetailsFormValues) {
+  async function handleContinue(values: ProfessionalDetailsFormValues) {
     setActionError(null);
     const parsed = professionalDetailsSubmitSchema.safeParse(values);
     if (!parsed.success) {
@@ -123,9 +125,21 @@ export function ProfessionalDetailsForm() {
 
     setIsContinuing(true);
     try {
-      saveProfessionalDetailsDraft(valuesToDraft(parsed.data), {
+      const draft = valuesToDraft(parsed.data);
+      saveProfessionalDetailsDraft(draft, {
         markSaved: true,
       });
+      if (isApiBaseConfigured()) {
+        const sync = await syncProfessionalRegistrationStep(draft);
+        if (!sync.ok) {
+          setActionError(
+            sync.message ??
+              "Could not save professional details on the server.",
+          );
+          setIsContinuing(false);
+          return;
+        }
+      }
       markProfessionalDetailsCompleted();
       router.push("/onboarding/practice-details");
     } catch {

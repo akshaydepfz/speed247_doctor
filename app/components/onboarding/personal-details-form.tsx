@@ -27,6 +27,7 @@ import {
 } from "@/lib/onboarding/onboarding-persistence";
 import { readRegistrationSession } from "@/lib/registration/registration-session";
 import { isApiBaseConfigured } from "@/lib/api/api-config";
+import { syncPersonalRegistrationStep } from "@/lib/api/doctor-registration-sync";
 import { uploadDocumentViaPresign } from "@/lib/api/secure-presign-upload";
 import { dataUrlToFile } from "@/lib/profile-photo";
 import {
@@ -149,11 +150,14 @@ export function PersonalDetailsForm() {
     try {
       let profilePhotoStorageKey: string | null =
         progress?.personalDetailsDraft?.profilePhotoStorageKey ?? null;
+      let profilePhotoUrl: string | null =
+        progress?.personalDetailsDraft?.profilePhotoUrl ?? null;
 
       if (
         isApiBaseConfigured() &&
         parsed.data.profilePhotoDataUrl &&
-        parsed.data.profilePhotoName
+        parsed.data.profilePhotoName &&
+        !profilePhotoStorageKey
       ) {
         const file = dataUrlToFile(
           parsed.data.profilePhotoDataUrl,
@@ -161,29 +165,43 @@ export function PersonalDetailsForm() {
         );
         const uploaded = await uploadDocumentViaPresign(
           file,
-          "professional_profile_photo",
+          "personal_profile_photo",
         );
         profilePhotoStorageKey = uploaded.storageKey;
+        profilePhotoUrl = uploaded.fileUrl ?? null;
       }
 
-      savePersonalDetailsDraft(
-        {
-          fullLegalName: parsed.data.fullLegalName,
-          professionalEmail: parsed.data.professionalEmail,
-          dateOfBirth: parsed.data.dateOfBirth,
-          gender: parsed.data.gender as PersonalDetailsDraft["gender"],
-          alternateContact: parsed.data.alternateContact,
-          addressLine1: parsed.data.addressLine1,
-          addressLine2: parsed.data.addressLine2 ?? "",
-          city: parsed.data.city,
-          state: parsed.data.state,
-          pinCode: parsed.data.pinCode,
-          profilePhotoDataUrl: parsed.data.profilePhotoDataUrl,
-          profilePhotoName: parsed.data.profilePhotoName,
-          profilePhotoStorageKey,
-        },
-        { markSaved: true },
-      );
+      const draft: PersonalDetailsDraft = {
+        fullLegalName: parsed.data.fullLegalName,
+        professionalEmail: parsed.data.professionalEmail,
+        dateOfBirth: parsed.data.dateOfBirth,
+        gender: parsed.data.gender as PersonalDetailsDraft["gender"],
+        alternateContact: parsed.data.alternateContact,
+        addressLine1: parsed.data.addressLine1,
+        addressLine2: parsed.data.addressLine2 ?? "",
+        city: parsed.data.city,
+        state: parsed.data.state,
+        pinCode: parsed.data.pinCode,
+        profilePhotoDataUrl: parsed.data.profilePhotoDataUrl,
+        profilePhotoName: parsed.data.profilePhotoName,
+        profilePhotoStorageKey,
+        profilePhotoUrl,
+      };
+
+      savePersonalDetailsDraft(draft, { markSaved: true });
+
+      if (isApiBaseConfigured()) {
+        const sync = await syncPersonalRegistrationStep(draft);
+        if (!sync.ok) {
+          setActionError(
+            sync.message ??
+              "Could not save your details on the server. Try again.",
+          );
+          setIsContinuing(false);
+          return;
+        }
+      }
+
       markPersonalInformationCompleted();
       router.push("/onboarding/medical-registration");
     } catch {

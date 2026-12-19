@@ -13,6 +13,8 @@ import { MultiSelectField } from "../form/multi-select-field";
 import { OnboardingHeader } from "./onboarding-header";
 import { OnboardingMobileActions } from "./onboarding-mobile-actions";
 import { OnboardingStepper } from "./onboarding-stepper";
+import { isApiBaseConfigured } from "@/lib/api/api-config";
+import { syncPracticeRegistrationStep } from "@/lib/api/doctor-registration-sync";
 import {
   CONSULTATION_TYPE_OPTIONS,
   LANGUAGE_SUGGESTIONS,
@@ -98,7 +100,7 @@ export function PracticeDetailsForm() {
     }
   }
 
-  function handleContinue(values: PracticeDetailsFormValues) {
+  async function handleContinue(values: PracticeDetailsFormValues) {
     setActionError(null);
     const parsed = practiceDetailsSubmitSchema.safeParse(values);
     if (!parsed.success) {
@@ -119,7 +121,18 @@ export function PracticeDetailsForm() {
 
     setIsContinuing(true);
     try {
-      savePracticeDetailsDraft(valuesToDraft(parsed.data), { markSaved: true });
+      const draft = valuesToDraft(parsed.data);
+      savePracticeDetailsDraft(draft, { markSaved: true });
+      if (isApiBaseConfigured()) {
+        const sync = await syncPracticeRegistrationStep(draft);
+        if (!sync.ok) {
+          setActionError(
+            sync.message ?? "Could not save practice details on the server.",
+          );
+          setIsContinuing(false);
+          return;
+        }
+      }
       markPracticeDetailsCompleted();
       router.push("/onboarding/documents");
     } catch {

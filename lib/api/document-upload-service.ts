@@ -48,6 +48,7 @@ function readFileWithProgress(
 async function storeDocumentLocally(
   file: File,
   storageKey?: string | null,
+  fileUrl?: string | null,
   onProgress?: (progress: number) => void,
 ): Promise<StoredDocumentFile> {
   const dataUrl = await readFileWithProgress(file, onProgress);
@@ -60,6 +61,7 @@ async function storeDocumentLocally(
     uploadedAt: new Date().toISOString(),
     status: "uploaded",
     storageKey: storageKey ?? null,
+    fileUrl: fileUrl ?? null,
   };
 }
 
@@ -79,7 +81,7 @@ export async function processDocumentUpload(
 
   if (!isApiBaseConfigured()) {
     try {
-      const document = await storeDocumentLocally(file, null, onProgress);
+      const document = await storeDocumentLocally(file, null, null, onProgress);
       return { kind: "stored_locally", document };
     } catch (error) {
       return {
@@ -94,12 +96,17 @@ export async function processDocumentUpload(
 
   try {
     onProgress?.(15);
-    const { storageKey } = await uploadDocumentViaPresign(
+    const { storageKey, fileUrl } = await uploadDocumentViaPresign(
       file,
       metadata.documentType,
     );
     onProgress?.(85);
-    const document = await storeDocumentLocally(file, storageKey, onProgress);
+    const document = await storeDocumentLocally(
+      file,
+      storageKey,
+      fileUrl,
+      onProgress,
+    );
     return { kind: "uploaded", document };
   } catch (error) {
     const message =

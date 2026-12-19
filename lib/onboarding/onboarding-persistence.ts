@@ -26,6 +26,8 @@ export type PersonalDetailsDraft = {
   profilePhotoName: string | null;
   /** S3 key from presign upload when API is configured. */
   profilePhotoStorageKey: string | null;
+  /** HTTPS URL from presign confirm (saved on doctors.profile_photo_url). */
+  profilePhotoUrl: string | null;
 };
 
 export type MedicalRegistrationDraft = {
@@ -126,6 +128,7 @@ const defaultPersonalDraft = (): PersonalDetailsDraft => ({
   profilePhotoDataUrl: null,
   profilePhotoName: null,
   profilePhotoStorageKey: null,
+  profilePhotoUrl: null,
 });
 
 function defaultSteps(): Record<OnboardingStepKey, StepStatus> {

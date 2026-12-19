@@ -65,7 +65,10 @@ function unwrapData<T>(body: unknown): T {
 }
 
 function mapDocumentTypeToPurpose(documentType: string): string {
-  if (documentType === "professional_profile_photo") {
+  if (
+    documentType === "professional_profile_photo" ||
+    documentType === "personal_profile_photo"
+  ) {
     return "doctor_profile_photo";
   }
   return "doctor_registration_document";

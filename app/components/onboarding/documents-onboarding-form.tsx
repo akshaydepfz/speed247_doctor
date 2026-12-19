@@ -24,6 +24,8 @@ import {
   saveDocumentsDraft,
   syncDocumentsFlowSteps,
 } from "@/lib/onboarding/onboarding-persistence";
+import { isApiBaseConfigured } from "@/lib/api/api-config";
+import { syncDocumentsRegistrationStep } from "@/lib/api/doctor-registration-sync";
 import {
   createDocumentsSubmitSchema,
   documentsDraftSchema,
@@ -125,7 +127,7 @@ export function DocumentsOnboardingForm() {
     }
   }
 
-  function handleContinue(values: DocumentsFormValues) {
+  async function handleContinue(values: DocumentsFormValues) {
     setActionError(null);
     const parsed = createDocumentsSubmitSchema({
       hasPersonalProfilePhoto,
@@ -150,6 +152,16 @@ export function DocumentsOnboardingForm() {
     setIsContinuing(true);
     try {
       saveDocumentsDraft(parsed.data, { markSaved: true });
+      if (isApiBaseConfigured()) {
+        const sync = await syncDocumentsRegistrationStep(parsed.data);
+        if (!sync.ok) {
+          setActionError(
+            sync.message ?? "Could not save documents on the server.",
+          );
+          setIsContinuing(false);
+          return;
+        }
+      }
       markDocumentsCompleted();
       router.push("/onboarding/review");
     } catch {

@@ -30,6 +30,11 @@ import {
   type MedicalRegistrationDraft,
 } from "@/lib/onboarding/onboarding-persistence";
 import {
+  syncDocumentsRegistrationStep,
+  syncMedicalRegistrationStep,
+} from "@/lib/api/doctor-registration-sync";
+import { isApiBaseConfigured } from "@/lib/api/api-config";
+import {
   medicalRegistrationDraftSchema,
   medicalRegistrationSubmitSchema,
   type MedicalRegistrationFormValues,
@@ -111,7 +116,7 @@ export function MedicalRegistrationForm() {
     }
   }
 
-  function handleContinue(values: MedicalRegistrationFormValues) {
+  async function handleContinue(values: MedicalRegistrationFormValues) {
     setActionError(null);
     const parsed = medicalRegistrationSubmitSchema.safeParse(values);
     if (!parsed.success) {
@@ -132,14 +137,37 @@ export function MedicalRegistrationForm() {
 
     setIsContinuing(true);
     try {
-      saveMedicalRegistrationDraft(valuesToDraft(parsed.data), {
+      const medicalDraft = valuesToDraft(parsed.data);
+      saveMedicalRegistrationDraft(medicalDraft, {
         markSaved: true,
       });
       const docs = readDocumentsDraft() ?? getEmptyDocumentsDraft();
-      saveDocumentsDraft({
+      const docsDraft = {
         ...docs,
         medicalRegistrationCertificate: medicalCertificate,
-      });
+      };
+      saveDocumentsDraft(docsDraft);
+
+      if (isApiBaseConfigured()) {
+        const medSync = await syncMedicalRegistrationStep(medicalDraft);
+        if (!medSync.ok) {
+          setActionError(
+            medSync.message ??
+              "Could not save medical registration on the server.",
+          );
+          setIsContinuing(false);
+          return;
+        }
+        const docSync = await syncDocumentsRegistrationStep(docsDraft);
+        if (!docSync.ok) {
+          setActionError(
+            docSync.message ?? "Could not save certificate upload on the server.",
+          );
+          setIsContinuing(false);
+          return;
+        }
+      }
+
       markMedicalRegistrationCompleted();
       router.push("/onboarding/professional-details");
     } catch {
