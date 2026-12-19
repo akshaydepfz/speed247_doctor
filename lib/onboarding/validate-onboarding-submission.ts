@@ -2,6 +2,7 @@ import { personalDetailsSubmitSchema } from "@/lib/validation/personal-details-s
 import { medicalRegistrationSubmitSchema } from "@/lib/validation/medical-registration-schema";
 import { professionalDetailsSubmitSchema } from "@/lib/validation/professional-details-schema";
 import { practiceDetailsSubmitSchema } from "@/lib/validation/practice-details-schema";
+import { isApiBaseConfigured } from "@/lib/api/api-config";
 import { createDocumentsSubmitSchema } from "@/lib/validation/documents-schema";
 import { resolveOnboardingAccount } from "@/lib/auth/onboarding-account";
 import {
@@ -139,9 +140,14 @@ export function validateOnboardingForSubmission(): OnboardingValidationResult {
       professionalProfilePhoto: null,
     };
 
-  const hasPersonalProfilePhoto = Boolean(personal?.profilePhotoDataUrl);
+  const hasPersonalProfilePhoto = Boolean(
+    personal?.profilePhotoDataUrl ||
+      personal?.profilePhotoStorageKey ||
+      personal?.profilePhotoUrl,
+  );
   const documentsParsed = createDocumentsSubmitSchema({
     hasPersonalProfilePhoto,
+    requireSecureUpload: isApiBaseConfigured(),
   }).safeParse(documents);
 
   if (!documentsParsed.success) {

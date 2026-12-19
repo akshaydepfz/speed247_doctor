@@ -25,12 +25,16 @@ export type DocumentsFormValues = z.infer<typeof documentsDraftSchema>;
 
 export function createDocumentsSubmitSchema(options: {
   hasPersonalProfilePhoto: boolean;
+  /** When true, each required file must have completed presign upload (storageKey). */
+  requireSecureUpload?: boolean;
 }) {
+  const requireSecureUpload = options.requireSecureUpload ?? false;
+
   return documentsDraftSchema.superRefine((data, ctx) => {
     const requireUploaded = (
       file: {
+        dataUrl?: string;
         storageKey?: string | null;
-        fileUrl?: string | null;
       } | null,
       path: string[],
       message: string,
@@ -39,19 +43,25 @@ export function createDocumentsSubmitSchema(options: {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
         return;
       }
-      if (!file.storageKey?.trim()) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path,
-          message: `${message} Finish the upload for this file before submitting.`,
-        });
+      const hasKey = Boolean(file.storageKey?.trim());
+      const hasLocal = Boolean(file.dataUrl?.trim());
+
+      if (requireSecureUpload) {
+        if (!hasKey) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path,
+            message: `${message} Finish the secure upload for this file before continuing.`,
+          });
+        }
         return;
       }
-      if (!file.fileUrl?.trim()) {
+
+      if (!hasKey && !hasLocal) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path,
-          message: `${message} Could not resolve the storage URL; re-upload this file.`,
+          message,
         });
       }
     };

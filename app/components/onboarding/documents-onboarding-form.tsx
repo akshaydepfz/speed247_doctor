@@ -65,7 +65,12 @@ export function DocumentsOnboardingForm() {
     [hydrated],
   );
 
-  const hasPersonalProfilePhoto = Boolean(personalDraft?.profilePhotoDataUrl);
+  const hasPersonalProfilePhoto = Boolean(
+    personalDraft?.profilePhotoDataUrl ||
+      personalDraft?.profilePhotoStorageKey ||
+      personalDraft?.profilePhotoUrl,
+  );
+  const requireSecureUpload = isApiBaseConfigured();
 
   const {
     control,
@@ -73,14 +78,11 @@ export function DocumentsOnboardingForm() {
     reset,
     getValues,
     setError,
-    watch,
     formState: { errors },
   } = useForm<DocumentsFormValues>({
     resolver: zodResolver(documentsDraftSchema),
     defaultValues: getEmptyDocumentsDraft(),
   });
-
-  const watchedValues = watch();
 
   useEffect(() => {
     syncDocumentsFlowSteps();
@@ -104,12 +106,6 @@ export function DocumentsOnboardingForm() {
     ? `Primary qualification: ${professionalDraft.qualifications[0]}`
     : undefined;
 
-  const canContinue = useMemo(() => {
-    return createDocumentsSubmitSchema({
-      hasPersonalProfilePhoto,
-    }).safeParse(watchedValues).success;
-  }, [watchedValues, hasPersonalProfilePhoto]);
-
   function persistDraft(markSaved: boolean) {
     setSaveStatus("saving");
     setActionError(null);
@@ -131,6 +127,7 @@ export function DocumentsOnboardingForm() {
     setActionError(null);
     const parsed = createDocumentsSubmitSchema({
       hasPersonalProfilePhoto,
+      requireSecureUpload,
     }).safeParse(values);
 
     if (!parsed.success) {
@@ -340,7 +337,7 @@ export function DocumentsOnboardingForm() {
               <div className="app-form-footer-primary app-btn-row">
                 <button
                   type="submit"
-                  disabled={!canContinue || isContinuing}
+                  disabled={isContinuing}
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-speed-primary-deep px-5 text-sm font-medium text-speed-white shadow-sm transition-all hover:bg-speed-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-speed-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isContinuing ? (
