@@ -35,7 +35,27 @@ export const WORKFLOW_STATUS_DESCRIPTIONS: Record<
 export function mapListStatusToWorkflow(
   status: string,
 ): AppointmentWorkflowStatus {
-  switch (status) {
+  return mapApiStatusToWorkflow(status);
+}
+
+export function mapApiStatusToWorkflow(
+  status: string,
+): AppointmentWorkflowStatus {
+  switch (status.trim().toLowerCase()) {
+    case "pending":
+      return "Pending";
+    case "confirmed":
+      return "Confirmed";
+    case "checked_in":
+      return "Checked In";
+    case "in_progress":
+      return "In Progress";
+    case "completed":
+      return "Completed";
+    case "cancelled":
+      return "Cancelled";
+    case "no_show":
+      return "No Show";
     case "Pending":
       return "Pending";
     case "Completed":

@@ -16,6 +16,8 @@ import {
   Search,
   Video,
 } from "lucide-react";
+import { fetchDoctorAppointments } from "@/lib/api/doctor-appointments";
+import { mapSummaryToPanelAppointment } from "@/lib/dashboard/doctor-appointment-mapper";
 import {
   APPOINTMENT_STATUS_TABS,
   filterAppointments,
@@ -33,6 +35,8 @@ export function AppointmentsContent() {
   const { globalSearch } = useDashboardUi();
   const [appointments, setAppointments] =
     useState<PanelAppointment[]>(PANEL_APPOINTMENTS);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AppointmentStatusTab>("All");
   const [patientSearch, setPatientSearch] = useState("");
   const [dateRange, setDateRange] = useState<"all" | "today" | "upcoming">(
@@ -69,6 +73,31 @@ export function AppointmentsContent() {
 
   const selectedAppointment =
     appointments.find((item) => item.aptId === selectedAptId) ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setLoadError(null);
+      const result = await fetchDoctorAppointments();
+      if (cancelled) return;
+      if (result.kind === "success") {
+        setAppointments(result.data.map(mapSummaryToPanelAppointment));
+        setLoading(false);
+        return;
+      }
+      if (result.code === "not_configured") {
+        setAppointments(PANEL_APPOINTMENTS);
+        setLoading(false);
+        return;
+      }
+      setLoadError(result.message);
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -123,6 +152,16 @@ export function AppointmentsContent() {
             <p className="text-body-md text-on-surface-variant">
               Manage your patient appointments and consultation schedule.
             </p>
+            {loadError ? (
+              <p className="text-body-sm text-error" role="alert">
+                {loadError}
+              </p>
+            ) : null}
+            {loading ? (
+              <p className="text-body-sm text-on-surface-variant">
+                Loading appointments…
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-gutter-sm">
             <div className="inline-flex items-center gap-gutter-sm rounded border border-outline bg-surface-container px-3 py-2">

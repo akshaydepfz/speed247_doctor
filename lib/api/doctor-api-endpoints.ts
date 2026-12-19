@@ -48,6 +48,13 @@ export function getDoctorScheduleUrl(): string | undefined {
   );
 }
 
+export function getDoctorAppointmentsUrl(): string | undefined {
+  return resolveOptionalPathOverride(
+    process.env.NEXT_PUBLIC_DOCTOR_APPOINTMENTS_URL,
+    "/api/v1/doctor/appointments",
+  );
+}
+
 export function isDoctorApiConfigured(): boolean {
   return isApiBaseConfigured();
 }

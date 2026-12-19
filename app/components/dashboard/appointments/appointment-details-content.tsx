@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -18,8 +18,21 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { getAppointmentDetail } from "@/lib/dashboard/appointment-details-data";
 import {
+  fetchDoctorAppointmentDetail,
+  updateDoctorAppointmentStatus,
+  type DoctorAppointmentTimelineStepApi,
+} from "@/lib/api/doctor-appointments";
+import {
+  getAppointmentDetail,
+  type AppointmentDetail,
+} from "@/lib/dashboard/appointment-details-data";
+import {
+  mapDetailToAppointmentDetail,
+  workflowStatusToApiStatus,
+} from "@/lib/dashboard/doctor-appointment-mapper";
+import {
+  mapApiStatusToWorkflow,
   timelineForWorkflow,
   WORKFLOW_STATUS_DESCRIPTIONS,
   type AppointmentWorkflowStatus,
@@ -59,15 +72,72 @@ function getStatusActions(status: AppointmentWorkflowStatus): StatusAction[] {
 }
 
 export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
-  const baseDetail = useMemo(() => getAppointmentDetail(aptId), [aptId]);
-  const [workflowStatus, setWorkflowStatus] = useState<AppointmentWorkflowStatus | null>(
-    baseDetail?.workflowStatus ?? null,
+  const [detail, setDetail] = useState<AppointmentDetail | null>(null);
+  const [workflowStatus, setWorkflowStatus] =
+    useState<AppointmentWorkflowStatus | null>(null);
+  const [timeline, setTimeline] = useState<DoctorAppointmentTimelineStepApi[]>(
+    [],
   );
+  const [appointmentUuid, setAppointmentUuid] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [statusUpdating, setStatusUpdating] = useState(false);
   const [pendingStatus, setPendingStatus] =
     useState<AppointmentWorkflowStatus | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  if (!baseDetail || !workflowStatus) {
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setLoadError(null);
+      const result = await fetchDoctorAppointmentDetail(aptId);
+      if (cancelled) return;
+      if (result.kind === "success") {
+        setDetail(mapDetailToAppointmentDetail(result.data));
+        setWorkflowStatus(mapApiStatusToWorkflow(result.data.status));
+        setTimeline(result.data.timeline);
+        setAppointmentUuid(result.data.id);
+        setLoading(false);
+        return;
+      }
+      if (result.code === "not_configured") {
+        const mock = getAppointmentDetail(aptId);
+        if (mock) {
+          setDetail(mock);
+          setWorkflowStatus(mock.workflowStatus);
+          setTimeline(
+            timelineForWorkflow(mock.workflowStatus).map((step) => ({
+              id: step.id,
+              title: step.title,
+              time: step.time,
+              complete: step.complete,
+            })),
+          );
+          setAppointmentUuid(null);
+        }
+        setLoading(false);
+        return;
+      }
+      setLoadError(result.message);
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [aptId]);
+
+  if (loading) {
+    return (
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
+        <p className="text-body-md text-on-surface-variant">
+          Loading appointment…
+        </p>
+      </main>
+    );
+  }
+
+  if (!detail || !workflowStatus) {
     return (
       <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
         <Link
@@ -82,20 +152,59 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
             Appointment not found
           </h1>
           <p className="mt-2 text-body-md text-on-surface-variant">
-            No record matches <span className="font-mono">{aptId}</span>.
+            {loadError ?? (
+              <>
+                No record matches <span className="font-mono">{aptId}</span>.
+              </>
+            )}
           </p>
         </div>
       </main>
     );
   }
 
-  const detail = { ...baseDetail, workflowStatus };
   const actions = getStatusActions(workflowStatus);
-  const timeline = timelineForWorkflow(workflowStatus);
 
-  function confirmStatusUpdate() {
+  async function confirmStatusUpdate() {
     if (!pendingStatus) return;
-    setWorkflowStatus(pendingStatus);
+    if (!appointmentUuid) {
+      setWorkflowStatus(pendingStatus);
+      setDetail((current) =>
+        current ? { ...current, workflowStatus: pendingStatus } : current,
+      );
+      setTimeline(timelineForWorkflow(pendingStatus).map((step) => ({
+        id: step.id,
+        title: step.title,
+        time: step.time,
+        complete: step.complete,
+      })));
+      setPendingStatus(null);
+      setToastMessage(`Appointment status updated to ${pendingStatus}.`);
+      return;
+    }
+
+    const apiStatus = workflowStatusToApiStatus(pendingStatus);
+    if (!apiStatus) {
+      setPendingStatus(null);
+      return;
+    }
+
+    setStatusUpdating(true);
+    const result = await updateDoctorAppointmentStatus(
+      appointmentUuid,
+      apiStatus,
+    );
+    setStatusUpdating(false);
+
+    if (result.kind !== "success") {
+      setToastMessage(result.message);
+      setPendingStatus(null);
+      return;
+    }
+
+    setDetail(mapDetailToAppointmentDetail(result.data));
+    setWorkflowStatus(mapApiStatusToWorkflow(result.data.status));
+    setTimeline(result.data.timeline);
     setPendingStatus(null);
     setToastMessage(`Appointment status updated to ${pendingStatus}.`);
   }
@@ -245,9 +354,10 @@ export function AppointmentDetailsContent({ aptId }: { aptId: string }) {
               <button
                 type="button"
                 className="rounded bg-primary px-4 py-2 text-label-lg font-medium text-on-primary hover:bg-dark-teal"
-                onClick={confirmStatusUpdate}
+                disabled={statusUpdating}
+                onClick={() => void confirmStatusUpdate()}
               >
-                Confirm Update
+                {statusUpdating ? "Updating…" : "Confirm Update"}
               </button>
             </div>
           </div>
@@ -552,7 +662,7 @@ function DocumentsSection({
 function TimelineSection({
   timeline,
 }: {
-  timeline: ReturnType<typeof timelineForWorkflow>;
+  timeline: DoctorAppointmentTimelineStepApi[];
 }) {
   return (
     <section className="flex flex-col gap-gutter-md rounded-md border border-outline bg-surface-container p-gutter-lg">
