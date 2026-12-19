@@ -194,15 +194,30 @@ export async function submitDoctorApplication(
       try {
         const body = (await response.json()) as {
           message?: string;
-          error?: { message?: string };
+          error?: { message?: string; code?: string };
         };
         if (body.error?.message) message = body.error.message;
         else if (body.message) message = body.message;
+        if (
+          response.status === 503 &&
+          body.error?.code === "SCHEMA_OUT_OF_DATE"
+        ) {
+          return { kind: "error", code: "server_rejected", message };
+        }
       } catch {
         /* default */
       }
       if (response.status === 409) {
         return { kind: "error", code: "duplicate", message };
+      }
+      if (response.status === 503) {
+        return {
+          kind: "error",
+          code: "server_rejected",
+          message:
+            message ||
+            "The registration service needs a database update on the server. Redeploy the latest API so migrations can run.",
+        };
       }
       return { kind: "error", code: "server_rejected", message };
     }

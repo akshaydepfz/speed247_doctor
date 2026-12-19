@@ -121,9 +121,7 @@ export function ReviewSubmitForm() {
     : null;
 
   const alreadySubmitted =
-    submissionRecord != null &&
-    submissionRecord.status !== "draft" &&
-    Boolean(submissionRecord.submittedAt);
+    submissionRecord != null && submissionRecord.status === "approved";
 
   async function handleSubmit() {
     if (alreadySubmitted || isSubmitting) return;
