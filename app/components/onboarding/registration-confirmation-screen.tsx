@@ -31,7 +31,7 @@ export function RegistrationConfirmationScreen() {
             Application submitted
           </h1>
           <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-speed-text-secondary">
-            Thank you for completing your Speed247 doctor registration. Our
+            Thank you for completing your Speed 24/7 doctor registration. Our
             verification team will review your credentials. You will not be
             auto-approved; status updates appear below when the backend is
             connected.

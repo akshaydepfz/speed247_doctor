@@ -145,7 +145,7 @@ export function SettingsContent() {
             Settings
           </h1>
           <p className="text-body-md text-on-surface-variant">
-            Your registered Speed247 doctor account.
+            Your registered Speed 24/7 doctor account.
           </p>
         </header>
 
@@ -265,7 +265,7 @@ export function SettingsContent() {
               setConfirmAction({
                 title: "Log out?",
                 description:
-                  "You will be signed out of your current Speed247 doctor session.",
+                  "You will be signed out of your current Speed 24/7 doctor session.",
                 toast: "Signed out",
                 onConfirm: async () => {
                   await logout();

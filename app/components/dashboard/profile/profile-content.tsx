@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
+import { useDoctorAuth } from "@/app/components/auth/doctor-auth-provider";
 import {
   fetchDoctorProfile,
   saveDoctorProfile,
@@ -52,6 +53,7 @@ const ClinicLocationMap = dynamic(
 );
 
 export function ProfileContent() {
+  const { refreshShellIdentity } = useDoctorAuth();
   const [meta, setMeta] = useState<DoctorProfileMeta>(DOCTOR_PROFILE_META);
   const [profile, setProfile] = useState<DoctorProfileForm>(DEFAULT_DOCTOR_PROFILE);
   const [draft, setDraft] = useState<DoctorProfileForm>(DEFAULT_DOCTOR_PROFILE);
@@ -142,6 +144,7 @@ export function ProfileContent() {
     applyProfilePayload(mapDoctorProfileApiToUi(result.data));
     setIsEditing(false);
     setToast("Profile saved successfully.");
+    void refreshShellIdentity();
   }
 
   function patchDraft(patch: Partial<DoctorProfileForm>) {
@@ -771,7 +774,7 @@ function ProfileInfoBanner() {
       <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
       <span className="font-body text-body-sm text-on-surface-variant">
         Verified medical specialization, qualifications, and registration numbers
-        are locked. Contact Speed247 Credentialing Support to request
+        are locked. Contact Speed 24/7 Credentialing Support to request
         re-verification.
       </span>
     </div>

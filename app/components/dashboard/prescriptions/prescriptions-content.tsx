@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -11,18 +11,32 @@ import {
   FilePlus2,
   FileText,
   FileX,
+  Loader2,
   Pencil,
   Printer,
   RotateCcw,
   Search,
 } from "lucide-react";
 import {
-  countDraftPrescriptions,
+  createDoctorPrescription,
+  fetchDoctorPrescriptions,
+  updateDoctorPrescription,
+} from "@/lib/api/doctor-prescriptions";
+import { fetchDoctorPatients } from "@/lib/api/doctor-patients";
+import {
+  mapApiPrescription,
+  mapApiPrescriptions,
+  mapFormToWriteApi,
+  mapPrescriptionStats,
+  type PrescriptionKpiView,
+} from "@/lib/dashboard/doctor-prescription-mapper";
+import {
   filterPrescriptions,
   medicinesSummary,
   PANEL_PRESCRIPTIONS,
   PRESCRIPTION_KPI_BASE,
   type PanelPrescription,
+  type PrescriptionFormSubmit,
   type PrescriptionSortKey,
   type SortDirection,
 } from "@/lib/dashboard/mock-prescriptions-data";
@@ -30,15 +44,30 @@ import { useDashboardUi } from "../dashboard-ui-context";
 import { PrescriptionDetailsModal } from "./prescription-details-modal";
 import {
   PrescriptionFormPanel,
-  type PrescriptionFormSubmit,
-  upsertPrescriptionFromForm,
+  type PrescriptionPatientOption,
 } from "./prescription-form-panel";
 import { PrescriptionStatusBadge } from "./prescription-status-badge";
 
+const DEFAULT_KPIS: PrescriptionKpiView = {
+  total: PRESCRIPTION_KPI_BASE.total,
+  thisMonth: PRESCRIPTION_KPI_BASE.thisMonth,
+  monthLabel: PRESCRIPTION_KPI_BASE.monthLabel,
+  today: PRESCRIPTION_KPI_BASE.today,
+  drafts: 0,
+};
+
 export function PrescriptionsContent() {
   const { globalSearch } = useDashboardUi();
-  const [prescriptions, setPrescriptions] =
-    useState<PanelPrescription[]>(PANEL_PRESCRIPTIONS);
+  const [prescriptions, setPrescriptions] = useState<PanelPrescription[]>([]);
+  const [kpis, setKpis] = useState<PrescriptionKpiView>(DEFAULT_KPIS);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [patientOptions, setPatientOptions] = useState<
+    PrescriptionPatientOption[]
+  >([]);
+  const [patientsLoading, setPatientsLoading] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
   const [dateRange, setDateRange] = useState<"all" | "today" | "7d" | "30d">(
     "all",
@@ -70,9 +99,58 @@ export function PrescriptionsContent() {
     [dateRange, prescriptions, searchTerm, sortDir, sortKey, statusFilter],
   );
 
-  const drafts = countDraftPrescriptions(prescriptions);
+  const loadPrescriptions = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    const result = await fetchDoctorPrescriptions();
+    if (result.kind === "success") {
+      setPrescriptions(mapApiPrescriptions(result.data.prescriptions));
+      setKpis(mapPrescriptionStats(result.data.stats));
+      setLoading(false);
+      return;
+    }
+    if (result.code === "not_configured") {
+      setPrescriptions(PANEL_PRESCRIPTIONS);
+      setKpis({
+        ...DEFAULT_KPIS,
+        drafts: PANEL_PRESCRIPTIONS.filter((rx) => rx.status === "Draft").length,
+      });
+      setLoading(false);
+      return;
+    }
+    setPrescriptions([]);
+    setLoadError(result.message);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void loadPrescriptions();
+  }, [loadPrescriptions]);
+
+  const loadPatientsForForm = useCallback(async () => {
+    setPatientsLoading(true);
+    const result = await fetchDoctorPatients();
+    if (result.kind === "success") {
+      setPatientOptions(
+        result.data.patients.map((patient) => ({
+          patientKey: patient.id,
+          displayId: patient.displayId,
+          name: patient.fullName,
+        })),
+      );
+    } else {
+      setPatientOptions([]);
+    }
+    setPatientsLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (!formOpen) return;
+    void loadPatientsForForm();
+  }, [formOpen, loadPatientsForForm]);
+
   const viewedRx =
-    prescriptions.find((rx) => rx.id === viewRxId) ?? null;
+    prescriptions.find((rx) => rx.recordId === viewRxId) ?? null;
 
   useEffect(() => {
     if (!formOpen && !viewRxId && !issuePending) return;
@@ -114,22 +192,52 @@ export function PrescriptionsContent() {
     setEditingRx(null);
   }
 
-  function saveDraft(payload: PrescriptionFormSubmit) {
-    setPrescriptions((items) => upsertPrescriptionFromForm(items, payload, "Draft"));
-    closeForm();
+  async function persistPrescription(
+    payload: PrescriptionFormSubmit,
+    status: "Draft" | "Issued",
+  ): Promise<boolean> {
+    setSaving(true);
+    setActionError(null);
+    const body = mapFormToWriteApi(payload, status);
+    const result = payload.recordId
+      ? await updateDoctorPrescription(payload.recordId, body)
+      : await createDoctorPrescription(body);
+
+    if (result.kind !== "success") {
+      setActionError(result.message);
+      setSaving(false);
+      return false;
+    }
+
+    const mapped = mapApiPrescription(result.data);
+    setPrescriptions((items) => {
+      const exists = items.some((rx) => rx.recordId === mapped.recordId);
+      if (exists) {
+        return items.map((rx) =>
+          rx.recordId === mapped.recordId ? mapped : rx,
+        );
+      }
+      return [mapped, ...items];
+    });
+    await loadPrescriptions();
+    setSaving(false);
+    return true;
+  }
+
+  async function saveDraft(payload: PrescriptionFormSubmit) {
+    const ok = await persistPrescription(payload, "Draft");
+    if (ok) closeForm();
   }
 
   function requestIssue(payload: PrescriptionFormSubmit) {
     setIssuePending(payload);
   }
 
-  function confirmIssue() {
+  async function confirmIssue() {
     if (!issuePending) return;
-    setPrescriptions((items) =>
-      upsertPrescriptionFromForm(items, issuePending, "Issued"),
-    );
+    const ok = await persistPrescription(issuePending, "Issued");
     setIssuePending(null);
-    closeForm();
+    if (ok) closeForm();
   }
 
   return (
@@ -154,7 +262,29 @@ export function PrescriptionsContent() {
           </button>
         </section>
 
-        <KpiRow drafts={drafts} />
+        {loadError ? (
+          <div className="rounded-md border border-outline bg-surface-container p-gutter-md text-body-sm text-on-surface-variant">
+            Could not load prescriptions: {loadError}{" "}
+            <button
+              type="button"
+              onClick={() => void loadPrescriptions()}
+              className="font-medium text-primary hover:underline"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+
+        {actionError ? (
+          <div
+            role="alert"
+            className="rounded-md border border-error/30 bg-error-container p-gutter-md text-body-sm text-on-error-container"
+          >
+            {actionError}
+          </div>
+        ) : null}
+
+        <KpiRow kpis={kpis} />
 
         <section className="flex flex-col rounded-md border border-outline bg-surface-container">
           <div className="flex flex-col gap-gutter-md border-b border-outline p-gutter-md lg:flex-row lg:items-center lg:justify-between">
@@ -195,7 +325,9 @@ export function PrescriptionsContent() {
               </button>
             </div>
             <span className="text-body-sm text-on-surface-variant tabular-nums">
-              Showing {filtered.length} of {prescriptions.length} prescriptions
+              {loading
+                ? "Loading prescriptions…"
+                : `Showing ${filtered.length} of ${prescriptions.length} prescriptions`}
             </span>
           </div>
 
@@ -203,7 +335,14 @@ export function PrescriptionsContent() {
             <div className="flex flex-col items-center gap-2 p-gutter-xl text-center">
               <FileX className="h-6 w-6 text-on-surface-variant" aria-hidden />
               <p className="text-body-sm text-on-surface-variant">
-                No prescriptions match the selected filters.
+                {loading ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    Loading…
+                  </span>
+                ) : (
+                  "No prescriptions match the selected filters."
+                )}
               </p>
             </div>
           ) : (
@@ -257,9 +396,9 @@ export function PrescriptionsContent() {
                       <PrescriptionTableRow
                         key={rx.id}
                         rx={rx}
-                        onView={() => setViewRxId(rx.id)}
+                        onView={() => setViewRxId(rx.recordId)}
                         onEdit={() => openEditForm(rx)}
-                        onPrint={() => setViewRxId(rx.id)}
+                        onPrint={() => setViewRxId(rx.recordId)}
                       />
                     ))}
                   </tbody>
@@ -270,9 +409,9 @@ export function PrescriptionsContent() {
                   <PrescriptionMobileCard
                     key={rx.id}
                     rx={rx}
-                    onView={() => setViewRxId(rx.id)}
+                    onView={() => setViewRxId(rx.recordId)}
                     onEdit={() => openEditForm(rx)}
-                    onPrint={() => setViewRxId(rx.id)}
+                    onPrint={() => setViewRxId(rx.recordId)}
                   />
                 ))}
               </div>
@@ -290,9 +429,11 @@ export function PrescriptionsContent() {
       {formOpen ? (
         <PrescriptionFormPanel
           editing={editingRx}
-          allPrescriptions={prescriptions}
+          patients={patientOptions}
+          patientsLoading={patientsLoading}
+          saving={saving}
           onClose={closeForm}
-          onSaveDraft={saveDraft}
+          onSaveDraft={(payload) => void saveDraft(payload)}
           onIssueRequest={requestIssue}
         />
       ) : null}
@@ -307,39 +448,39 @@ export function PrescriptionsContent() {
       {issuePending ? (
         <IssueConfirmModal
           onCancel={() => setIssuePending(null)}
-          onConfirm={confirmIssue}
+          onConfirm={() => void confirmIssue()}
         />
       ) : null}
     </>
   );
 }
 
-function KpiRow({ drafts }: { drafts: number }) {
+function KpiRow({ kpis }: { kpis: PrescriptionKpiView }) {
   const items = [
     {
       label: "Total Prescriptions",
-      value: String(PRESCRIPTION_KPI_BASE.total),
+      value: String(kpis.total),
       hint: "All records",
       icon: FileText,
       iconClass: "bg-primary-container text-on-primary-container",
     },
     {
       label: "This Month",
-      value: String(PRESCRIPTION_KPI_BASE.thisMonth),
-      hint: PRESCRIPTION_KPI_BASE.monthLabel,
+      value: String(kpis.thisMonth),
+      hint: kpis.monthLabel,
       icon: Calendar,
       iconClass: "bg-secondary-container text-on-secondary-container",
     },
     {
       label: "Prescriptions Today",
-      value: String(PRESCRIPTION_KPI_BASE.today),
-      hint: "Issued today",
+      value: String(kpis.today),
+      hint: "Written today",
       icon: CheckCircle2,
       iconClass: "bg-success-container text-on-success-container",
     },
     {
       label: "Draft Prescriptions",
-      value: String(drafts),
+      value: String(kpis.drafts),
       hint: "Pending issue",
       icon: FileEdit,
       iconClass: "bg-warning-container text-on-warning-container",
@@ -455,7 +596,7 @@ function PrescriptionTableRow({
       <td className="px-gutter-md py-3.5">
         <div className="flex flex-col">
           <Link
-            href={`/patients/${rx.patientId}`}
+            href={`/patients/${encodeURIComponent(rx.patientKey)}`}
             className="text-label-lg font-medium text-on-surface hover:text-primary"
           >
             {rx.patientName}
@@ -466,12 +607,18 @@ function PrescriptionTableRow({
         </div>
       </td>
       <td className="px-gutter-md py-3.5">
-        <Link
-          href={`/appointments/${rx.appointmentId}`}
-          className="font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-on-surface hover:text-primary tabular-nums"
-        >
-          {rx.appointmentId}
-        </Link>
+        {rx.appointmentId ? (
+          <Link
+            href={`/appointments/${encodeURIComponent(rx.appointmentId)}`}
+            className="font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-on-surface hover:text-primary tabular-nums"
+          >
+            {rx.appointmentLabel || "—"}
+          </Link>
+        ) : (
+          <span className="font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-on-surface-variant tabular-nums">
+            —
+          </span>
+        )}
       </td>
       <td className="px-gutter-md py-3.5 text-body-sm text-on-surface tabular-nums whitespace-nowrap">
         {rx.dateLabel}
@@ -510,7 +657,7 @@ function PrescriptionMobileCard({
       </div>
       <div>
         <Link
-          href={`/patients/${rx.patientId}`}
+          href={`/patients/${encodeURIComponent(rx.patientKey)}`}
           className="text-label-lg font-medium text-on-surface"
         >
           {rx.patientName}

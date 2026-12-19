@@ -40,7 +40,7 @@ export const HELP_FAQS = [
     id: "confirm-appointment",
     question: "How do I confirm a new patient booking?",
     answer:
-      "Open Appointments, select the pending visit, and use Confirm Appointment. The patient is notified automatically in the Speed247 app.",
+      "Open Appointments, select the pending visit, and use Confirm Appointment. The patient is notified automatically in the Speed 24/7 app.",
   },
   {
     id: "patient-list",
@@ -64,7 +64,7 @@ export const HELP_FAQS = [
     id: "profile-visible",
     question: "How do patients find my clinic?",
     answer:
-      "When your registration is active and your profile is visible, patients discover you in the Speed247 app and book in-clinic slots based on your schedule.",
+      "When your registration is active and your profile is visible, patients discover you in the Speed 24/7 app and book in-clinic slots based on your schedule.",
   },
   {
     id: "account-access",

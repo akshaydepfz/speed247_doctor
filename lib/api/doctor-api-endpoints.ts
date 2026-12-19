@@ -76,6 +76,13 @@ export function getDoctorNotificationsUrl(): string | undefined {
   );
 }
 
+export function getDoctorPrescriptionsUrl(): string | undefined {
+  return resolveOptionalPathOverride(
+    process.env.NEXT_PUBLIC_DOCTOR_PRESCRIPTIONS_URL,
+    "/api/v1/doctor/prescriptions",
+  );
+}
+
 export function isDoctorApiConfigured(): boolean {
   return isApiBaseConfigured();
 }

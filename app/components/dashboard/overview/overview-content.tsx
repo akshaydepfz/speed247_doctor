@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Building2,
@@ -15,16 +15,28 @@ import {
   Clock,
   FileCheck2,
   FileText,
+  Loader2,
   Users,
   Video,
   Wallet,
 } from "lucide-react";
+import { fetchDoctorAppointments } from "@/lib/api/doctor-appointments";
+import { fetchDoctorEarnings } from "@/lib/api/doctor-earnings";
+import { fetchDoctorNotifications } from "@/lib/api/doctor-notifications";
+import { fetchDoctorPatients } from "@/lib/api/doctor-patients";
 import {
-  EARNINGS_BY_PERIOD,
-  OVERVIEW_APPOINTMENTS,
-  OVERVIEW_WEEK_DAYS,
-  RECENT_PATIENT_ACTIVITY,
-  UPCOMING_APPOINTMENTS,
+  buildMockOverviewDashboard,
+  buildOverviewFromApi,
+  buildOverviewKpis,
+  chartPointsForOverviewPeriod,
+  formatOverviewSelectedDate,
+  formatOverviewWeekRange,
+  mapEarningsToOverviewSummary,
+  todayIsoDate,
+  type OverviewDashboardModel,
+} from "@/lib/dashboard/doctor-overview-mapper";
+import type { DoctorEarningsApi } from "@/lib/api/doctor-earnings";
+import {
   type AppointmentStatus,
   type EarningsPeriod,
 } from "@/lib/dashboard/mock-overview-data";
@@ -36,12 +48,6 @@ import { useDoctorAuth } from "@/app/components/auth/doctor-auth-provider";
 import { AppointmentStatusBadge } from "../appointment-status-badge";
 import { EarningsLineChart } from "../earnings-line-chart";
 import { useDashboardUi } from "../dashboard-ui-context";
-
-function formatSelectedDate(date: string) {
-  const match = OVERVIEW_WEEK_DAYS.find((day) => day.date === date);
-  if (!match) return date;
-  return `${match.day}, Dec ${match.num}, 2026`;
-}
 
 const ACTIVITY_ICONS = {
   prescription: {
@@ -62,37 +68,144 @@ const ACTIVITY_ICONS = {
   },
 } as const;
 
+const EMPTY_OVERVIEW: OverviewDashboardModel = {
+  appointments: [],
+  weekDays: [],
+  kpis: {
+    todayAppointments: 0,
+    todayDeltaLabel: "—",
+    totalPatients: 0,
+    newPatientsMonthLabel: "—",
+    pendingConsultations: 0,
+    pendingLabel: "Awaiting completion",
+    monthEarnings: "₹0",
+    earningsDeltaLabel: "—",
+  },
+  earningsSummary: {
+    monthly: "₹0",
+    weekly: "₹0",
+    pending: "₹0",
+    paid: "₹0",
+  },
+  chartPoints: [],
+  upcoming: [],
+  activity: [],
+};
+
 export function OverviewContent() {
-  const { profileCache } = useDoctorAuth();
+  const { profileCache, shellIdentity } = useDoctorAuth();
   const { globalSearch } = useDashboardUi();
-  const [selectedDate, setSelectedDate] = useState("2026-12-18");
+  const [selectedDate, setSelectedDate] = useState(() => todayIsoDate());
   const [statusFilter, setStatusFilter] = useState<AppointmentStatus | "all">(
     "all",
   );
   const [earningsPeriod, setEarningsPeriod] = useState<EarningsPeriod>("month");
+  const [overview, setOverview] = useState<OverviewDashboardModel>(EMPTY_OVERVIEW);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const doctorName = formatDoctorShortName(profileCache?.doctor?.fullName);
+  const doctorName = formatDoctorShortName(
+    shellIdentity?.fullName ?? profileCache?.doctor?.fullName,
+  );
   const greeting = getGreeting();
   const searchQuery = globalSearch.trim().toLowerCase();
 
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+
+    const [apptsRes, patientsRes, earningsRes, notificationsRes] =
+      await Promise.all([
+        fetchDoctorAppointments(),
+        fetchDoctorPatients(),
+        fetchDoctorEarnings({ period: earningsPeriod }),
+        fetchDoctorNotifications(),
+      ]);
+
+    if (
+      apptsRes.kind === "error" &&
+      apptsRes.code === "not_configured"
+    ) {
+      setOverview(buildMockOverviewDashboard(earningsPeriod));
+      setLoading(false);
+      return;
+    }
+
+    if (apptsRes.kind !== "success") {
+      setOverview(EMPTY_OVERVIEW);
+      setLoadError(apptsRes.message);
+      setLoading(false);
+      return;
+    }
+
+    const patients =
+      patientsRes.kind === "success" ? patientsRes.data : null;
+    const earnings =
+      earningsRes.kind === "success" ? earningsRes.data : null;
+    const notifications =
+      notificationsRes.kind === "success"
+        ? notificationsRes.data.notifications
+        : [];
+
+    setOverview(
+      buildOverviewFromApi({
+        appointmentSummaries: apptsRes.data,
+        patients,
+        earnings,
+        notifications,
+        earningsPeriod,
+      }),
+    );
+    setLoading(false);
+  }, [earningsPeriod]);
+
+  const applyEarningsToOverview = useCallback(
+    (earnings: DoctorEarningsApi | null, period: EarningsPeriod) => {
+      setOverview((current) => {
+        const kpiPatch = buildOverviewKpis({
+          appointments: current.appointments,
+          patients: null,
+          earnings,
+        });
+        return {
+          ...current,
+          earningsSummary: mapEarningsToOverviewSummary(earnings, period),
+          chartPoints: chartPointsForOverviewPeriod(earnings, period),
+          kpis: {
+            ...current.kpis,
+            monthEarnings: kpiPatch.monthEarnings,
+            earningsDeltaLabel: kpiPatch.earningsDeltaLabel,
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    void loadOverview();
+  }, [loadOverview]);
+
   const filteredAppointments = useMemo(() => {
-    return OVERVIEW_APPOINTMENTS.filter((item) => {
+    return overview.appointments.filter((item) => {
       const matchesDate = item.date === selectedDate;
       const matchesStatus =
         statusFilter === "all" || item.status === statusFilter;
       const matchesSearch =
         !searchQuery ||
         item.name.toLowerCase().includes(searchQuery) ||
-        item.id.toLowerCase().includes(searchQuery);
+        item.id.toLowerCase().includes(searchQuery) ||
+        item.bookingId.toLowerCase().includes(searchQuery);
       return matchesDate && matchesStatus && matchesSearch;
     });
-  }, [searchQuery, selectedDate, statusFilter]);
+  }, [overview.appointments, searchQuery, selectedDate, statusFilter]);
 
-  const earnings = EARNINGS_BY_PERIOD[earningsPeriod];
+  const { kpis, earningsSummary, weekDays, upcoming, activity, chartPoints } =
+    overview;
 
   function resetFilters() {
     setStatusFilter("all");
-    setSelectedDate("2026-12-18");
+    setSelectedDate(todayIsoDate());
   }
 
   return (
@@ -110,7 +223,7 @@ export function OverviewContent() {
           <div className="inline-flex items-center gap-gutter-sm rounded border border-outline bg-surface-container px-3 py-2">
             <CalendarDays className="h-4 w-4 text-primary" aria-hidden />
             <span className="text-label-lg font-medium text-on-surface tabular-nums">
-              {formatSelectedDate(selectedDate)}
+              {formatOverviewSelectedDate(selectedDate)}
             </span>
           </div>
           <Link
@@ -123,6 +236,19 @@ export function OverviewContent() {
         </div>
       </section>
 
+      {loadError ? (
+        <div className="rounded-md border border-outline bg-surface-container p-gutter-md text-body-sm text-on-surface-variant">
+          Could not load overview: {loadError}{" "}
+          <button
+            type="button"
+            onClick={() => void loadOverview()}
+            className="font-medium text-primary hover:underline"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
       <section
         aria-label="Key Statistics"
         className="grid grid-cols-1 items-stretch gap-gutter-lg sm:grid-cols-2 xl:grid-cols-4"
@@ -130,29 +256,29 @@ export function OverviewContent() {
         {[
           {
             label: "Today's Appointments",
-            value: "18",
-            delta: "+2 vs yesterday",
+            value: loading ? "—" : String(kpis.todayAppointments),
+            delta: kpis.todayDeltaLabel,
             deltaClass: "text-secondary",
             icon: Calendar,
           },
           {
             label: "Total Patients",
-            value: "1,428",
-            delta: "+34 this month",
+            value: loading ? "—" : kpis.totalPatients.toLocaleString("en-IN"),
+            delta: kpis.newPatientsMonthLabel,
             deltaClass: "text-secondary",
             icon: Users,
           },
           {
             label: "Pending Consultations",
-            value: "5",
-            delta: "Awaiting completion",
+            value: loading ? "—" : String(kpis.pendingConsultations),
+            delta: kpis.pendingLabel,
             deltaClass: "text-on-surface-variant",
             icon: Clock,
           },
           {
             label: "Monthly Earnings",
-            value: "$14,820",
-            delta: "+11.4% vs last mo",
+            value: loading ? "—" : kpis.monthEarnings,
+            delta: kpis.earningsDeltaLabel,
             deltaClass: "text-secondary",
             icon: Wallet,
           },
@@ -221,7 +347,12 @@ export function OverviewContent() {
               </div>
             </header>
 
-            {filteredAppointments.length === 0 ? (
+            {loading ? (
+              <div className="flex items-center justify-center gap-2 p-gutter-xl text-body-sm text-on-surface-variant">
+                <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden />
+                Loading appointments…
+              </div>
+            ) : filteredAppointments.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-gutter-sm p-gutter-xl text-center">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-container-high text-on-surface-variant">
                   <CalendarX className="h-5 w-5" aria-hidden />
@@ -286,7 +417,7 @@ export function OverviewContent() {
                                   {item.name}
                                 </div>
                                 <div className="font-[family-name:var(--font-jetbrains-mono)] text-mono-sm text-on-surface-variant tabular-nums">
-                                  {item.id}
+                                  {item.bookingId}
                                 </div>
                               </div>
                             </div>
@@ -315,7 +446,7 @@ export function OverviewContent() {
                           </td>
                           <td className="px-gutter-lg py-3 text-right">
                             <Link
-                              href={`/appointments/${item.id}`}
+                              href={`/appointments/${encodeURIComponent(item.id)}`}
                               className="text-label-lg font-medium text-primary transition-colors hover:text-secondary"
                             >
                               View
@@ -349,7 +480,7 @@ export function OverviewContent() {
                       <div className="flex shrink-0 items-center gap-gutter-sm">
                         <AppointmentStatusBadge status={item.status} />
                         <Link
-                          href={`/appointments/${item.id}`}
+                          href={`/appointments/${encodeURIComponent(item.id)}`}
                           className="text-label-sm font-medium text-primary"
                         >
                           View
@@ -383,7 +514,20 @@ export function OverviewContent() {
                     type="button"
                     role="tab"
                     aria-selected={earningsPeriod === period}
-                    onClick={() => setEarningsPeriod(period)}
+                    onClick={() => {
+                      setEarningsPeriod(period);
+                      void (async () => {
+                        const earningsRes = await fetchDoctorEarnings({
+                          period,
+                        });
+                        applyEarningsToOverview(
+                          earningsRes.kind === "success"
+                            ? earningsRes.data
+                            : null,
+                          period,
+                        );
+                      })();
+                    }}
                     className={`rounded-sm px-3 py-1 text-label-sm font-semibold capitalize transition-colors ${
                       earningsPeriod === period
                         ? "border border-outline bg-surface-container text-primary"
@@ -398,10 +542,10 @@ export function OverviewContent() {
 
             <div className="grid grid-cols-2 gap-gutter-md border-y border-outline py-gutter-sm sm:grid-cols-4">
               {[
-                ["Monthly Earnings", earnings.monthly, "text-on-surface"],
-                ["Weekly Earnings", earnings.weekly, "text-on-surface"],
-                ["Pending Settlement", earnings.pending, "text-on-surface"],
-                ["Paid Amount", earnings.paid, "text-secondary"],
+                ["Monthly Earnings", earningsSummary.monthly, "text-on-surface"],
+                ["Weekly Earnings", earningsSummary.weekly, "text-on-surface"],
+                ["Pending Settlement", earningsSummary.pending, "text-on-surface"],
+                ["Paid Amount", earningsSummary.paid, "text-secondary"],
               ].map(([label, value, valueClass]) => (
                 <div key={label} className="flex flex-col gap-0.5">
                   <span className="text-label-sm font-semibold text-on-surface-variant uppercase">
@@ -416,7 +560,7 @@ export function OverviewContent() {
               ))}
             </div>
 
-            <EarningsLineChart />
+            <EarningsLineChart points={chartPoints} />
           </section>
         </div>
 
@@ -428,7 +572,7 @@ export function OverviewContent() {
                   Appointment Calendar
                 </h2>
                 <span className="text-body-sm text-on-surface-variant tabular-nums">
-                  Dec 14 – Dec 20, 2026
+                  {formatOverviewWeekRange(weekDays)}
                 </span>
               </div>
             </header>
@@ -437,7 +581,7 @@ export function OverviewContent() {
               role="grid"
               aria-label="Weekly schedule"
             >
-              {OVERVIEW_WEEK_DAYS.map((day) => {
+              {weekDays.map((day) => {
                 const isSelected = day.date === selectedDate;
                 return (
                   <button
@@ -498,7 +642,7 @@ export function OverviewContent() {
               </Link>
             </header>
             <ul className="flex flex-col divide-y divide-outline">
-              {UPCOMING_APPOINTMENTS.map((item) => (
+              {upcoming.map((item) => (
                 <li
                   key={`${item.name}-${item.detail}`}
                   className="flex items-center justify-between gap-gutter-sm py-2.5 first:pt-0 last:pb-0"
@@ -524,7 +668,7 @@ export function OverviewContent() {
               </h2>
             </header>
             <ol className="relative ml-3 flex flex-col gap-gutter-md border-l border-outline">
-              {RECENT_PATIENT_ACTIVITY.map((item) => {
+              {activity.map((item) => {
                 const meta = ACTIVITY_ICONS[item.icon];
                 const Icon = meta.icon;
                 return (

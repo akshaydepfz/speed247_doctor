@@ -168,7 +168,7 @@ export async function loginDoctorWithIdToken(
       kind: "error",
       code: "request_failed",
       message:
-        "Unable to reach the Speed247 server. Check your connection and try again.",
+        "Unable to reach the Speed 24/7 server. Check your connection and try again.",
     };
   }
 }

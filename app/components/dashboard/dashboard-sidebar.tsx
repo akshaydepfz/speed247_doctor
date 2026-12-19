@@ -19,7 +19,7 @@ function isNavActive(pathname: string, href: string) {
 
 export function DashboardSidebar() {
   const pathname = usePathname();
-  const { profileCache } = useDoctorAuth();
+  const { profileCache, shellIdentity } = useDoctorAuth();
   const {
     mobileNavOpen,
     setMobileNavOpen,
@@ -27,9 +27,14 @@ export function DashboardSidebar() {
     setSidebarCollapsed,
   } = useDashboardUi();
 
-  const fullName = profileCache?.doctor?.fullName ?? "Doctor";
+  const fullName =
+    shellIdentity?.fullName?.trim() ||
+    profileCache?.doctor?.fullName?.trim() ||
+    "Doctor";
   const initials = getInitials(fullName);
   const shortName = formatDoctorShortName(fullName);
+  const roleSubtitle =
+    shellIdentity?.roleSubtitle ?? "Speed 24/7 Doctor";
 
   return (
     <>
@@ -51,12 +56,10 @@ export function DashboardSidebar() {
               className="flex min-w-0 items-center gap-gutter-sm"
               onClick={() => setMobileNavOpen(false)}
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-dark-teal">
-                <PanelBrandIcon />
-              </div>
+              <PanelBrandIcon size={32} className="h-8 w-8" />
               <div className="brand-text flex min-w-0 flex-col">
                 <span className="text-title-md font-semibold leading-tight text-on-surface">
-                  Speed247
+                  Speed 24/7
                 </span>
                 <span className="text-label-sm font-semibold text-secondary">
                   Doctor Panel
@@ -130,10 +133,10 @@ export function DashboardSidebar() {
             </div>
             <div className="doctor-meta flex min-w-0 flex-col">
               <span className="truncate text-label-lg font-medium text-on-surface">
-                {shortName.startsWith("Dr") ? shortName : fullName}
+                {shortName}
               </span>
               <span className="truncate text-body-sm text-on-surface-variant">
-                Cardiology · MD
+                {roleSubtitle}
               </span>
             </div>
           </div>

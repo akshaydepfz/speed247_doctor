@@ -218,7 +218,7 @@ export function PatientsContent() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "speed247-patients.csv";
+    link.download = "speed-24-7-patients.csv";
     link.click();
     URL.revokeObjectURL(url);
   }

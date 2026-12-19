@@ -24,13 +24,20 @@ import { useDashboardUi } from "./dashboard-ui-context";
 export function DashboardHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { profileCache, logout } = useDoctorAuth();
+  const { profileCache, shellIdentity, logout } = useDoctorAuth();
   const { setMobileNavOpen, globalSearch, setGlobalSearch } = useDashboardUi();
   const { breadcrumb } = getDashboardNavMeta(pathname);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const fullName = profileCache?.doctor?.fullName ?? "Doctor";
+  const fullName =
+    shellIdentity?.fullName?.trim() ||
+    profileCache?.doctor?.fullName?.trim() ||
+    "Doctor";
+  const phoneLine =
+    shellIdentity?.phoneNumber ||
+    profileCache?.doctor?.phoneNumber ||
+    "Signed in";
   const initials = getInitials(fullName);
   const shortName = formatDoctorShortName(fullName);
 
@@ -153,7 +160,7 @@ export function DashboardHeader() {
                   {fullName}
                 </div>
                 <div className="text-body-sm text-on-surface-variant">
-                  {profileCache?.doctor?.phoneNumber ?? "Signed in"}
+                  {phoneLine}
                 </div>
               </div>
               <Link

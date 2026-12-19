@@ -66,8 +66,8 @@ function DetailsBody({
                 {prescription.patientName}
               </p>
               <p className="text-body-sm text-on-surface-variant">
-                {prescription.patientId} · Visit {prescription.appointmentId} ·{" "}
-                {prescription.dateLabel}
+                {prescription.patientId} · Visit{" "}
+                {prescription.appointmentLabel || "—"} · {prescription.dateLabel}
               </p>
             </div>
             <PrescriptionStatusBadge status={prescription.status} />
@@ -77,7 +77,7 @@ function DetailsBody({
             <DetailBlock label="Diagnosis" value={prescription.diagnosis} />
             <DetailBlock
               label="Prescribing Physician"
-              value="Dr. Sarah Jenkins · Speed247 Cardiology Clinic"
+              value="Dr. Sarah Jenkins · Speed 24/7 Cardiology Clinic"
             />
           </div>
         </div>

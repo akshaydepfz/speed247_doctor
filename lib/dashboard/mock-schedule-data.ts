@@ -149,7 +149,7 @@ export const DEFAULT_SLOT_SETTINGS: SlotSettings = {
 };
 
 export const DEFAULT_CLINIC_INFO: ClinicInfo = {
-  name: "Speed247 Cardiology Clinic — Back Bay",
+  name: "Speed 24/7 Cardiology Clinic — Back Bay",
   address: "450 Boylston St, Suite 310, Boston, MA 02116",
   location: "Boston, MA · Floor 3, Wing B",
   contact: "+1 (617) 555-0192 · clinic@speed247.health",

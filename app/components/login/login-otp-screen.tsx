@@ -64,7 +64,7 @@ function safeDashboardRedirect(next: string | null): string {
 export function LoginOtpScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { refreshProfileCache } = useDoctorAuth();
+  const { refreshProfileCache, refreshShellIdentity } = useDoctorAuth();
   const [session, setSession] = useState<LoginPendingSession | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [otp, setOtp] = useState("");
@@ -89,6 +89,7 @@ export function LoginOtpScreen() {
   const runBackendLogin = useCallback(async () => {
     const loginResult = await completeDoctorLoginAfterOtp();
     refreshProfileCache();
+    void refreshShellIdentity();
 
     switch (loginResult.kind) {
       case "active":
@@ -126,7 +127,7 @@ export function LoginOtpScreen() {
           message: "Sign-in could not be completed.",
         });
     }
-  }, [refreshProfileCache, router, searchParams]);
+  }, [refreshProfileCache, refreshShellIdentity, router, searchParams]);
 
   const handleVerify = useCallback(async () => {
     if (isVerifying) return;
@@ -181,10 +182,12 @@ export function LoginOtpScreen() {
       switch (registerResult.kind) {
         case "onboarding":
           refreshProfileCache();
+          void refreshShellIdentity();
           router.replace("/onboarding/personal-details");
           return;
         case "already_active":
           refreshProfileCache();
+          void refreshShellIdentity();
           router.replace("/");
           return;
         case "forbidden":
@@ -208,7 +211,15 @@ export function LoginOtpScreen() {
 
     await runBackendLogin();
     setIsVerifying(false);
-  }, [isVerifying, otp, refreshProfileCache, router, runBackendLogin, session]);
+  }, [
+    isVerifying,
+    otp,
+    refreshProfileCache,
+    refreshShellIdentity,
+    router,
+    runBackendLogin,
+    session,
+  ]);
 
   async function handleResend() {
     if (!session || secondsLeft > 0 || isResending) return;

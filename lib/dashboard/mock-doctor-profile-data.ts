@@ -67,7 +67,7 @@ export const DEFAULT_DOCTOR_PROFILE: DoctorProfileForm = {
   experience: "12",
   languages: "English, Spanish",
   bio: "Board-certified cardiologist with 12 years of clinical experience specializing in preventive cardiology, hypertension management, and in-clinic cardiac diagnostics.",
-  clinicName: "Speed247 Heart & Vascular Clinic",
+  clinicName: "Speed 24/7 Heart & Vascular Clinic",
   consultationFee: "180",
   clinicAddress: "450 Sutter Street, Suite 1200",
   clinicCity: "San Francisco",

@@ -5,7 +5,7 @@ import { RegistrationStatusPanel } from "@/app/components/onboarding/registratio
 
 export const metadata: Metadata = {
   title: "Registration status | Speed 24/7 Doctor Portal",
-  description: "Track your Speed247 doctor registration verification status.",
+  description: "Track your Speed 24/7 doctor registration verification status.",
 };
 
 export default function OnboardingStatusPage() {

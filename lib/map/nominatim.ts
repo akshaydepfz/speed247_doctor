@@ -1,4 +1,4 @@
-const USER_AGENT = "Speed247DoctorPortal/1.0 (doctor-registration)";
+const USER_AGENT = "Speed24-7DoctorPortal/1.0 (doctor-registration)";
 
 export type NominatimSearchResult = {
   lat: string;

@@ -49,7 +49,7 @@ export function HelpSupportContent() {
               </h1>
               <p className="max-w-2xl text-body-md text-on-surface-variant">
                 Guides for the doctor portal, answers to common questions, and
-                ways to reach the Speed247 care team.
+                ways to reach the Speed 24/7 care team.
               </p>
             </div>
           </div>
@@ -59,7 +59,7 @@ export function HelpSupportContent() {
         </header>
 
         <section
-          aria-label="Contact Speed247 support"
+          aria-label="Contact Speed 24/7 support"
           className="grid grid-cols-1 gap-gutter-md md:grid-cols-3"
         >
           <ContactCard
@@ -272,7 +272,7 @@ function FaqSection() {
           Frequently asked questions
         </h2>
         <p className="text-body-sm text-on-surface-variant">
-          Common questions from doctors using Speed247.
+          Common questions from doctors using Speed 24/7.
         </p>
       </div>
       <ul className="divide-y divide-outline">

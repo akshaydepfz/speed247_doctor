@@ -11,10 +11,13 @@ export type PrescriptionMedicine = {
 };
 
 export type PanelPrescription = {
+  recordId: string;
   id: string;
+  patientKey: string;
   patientId: string;
   patientName: string;
   appointmentId: string;
+  appointmentLabel: string;
   date: string;
   dateLabel: string;
   daysAgo: number;
@@ -28,7 +31,24 @@ export type PanelPrescription = {
 export type PrescriptionSortKey = "id" | "date";
 export type SortDirection = "asc" | "desc";
 
-export const PANEL_PRESCRIPTIONS: PanelPrescription[] = [
+export type PrescriptionFormSubmit = {
+  recordId?: string;
+  patientKey: string;
+  patientName: string;
+  appointmentId: string;
+  date: string;
+  diagnosis: string;
+  instructions: string;
+  followup: string;
+  medicines: PrescriptionMedicine[];
+};
+
+type MockPrescriptionSeed = Omit<
+  PanelPrescription,
+  "recordId" | "patientKey" | "appointmentLabel"
+>;
+
+const PANEL_PRESCRIPTION_SEEDS: MockPrescriptionSeed[] = [
   {
     id: "RX-4418",
     patientId: "PT-2190",
@@ -202,6 +222,14 @@ export const PANEL_PRESCRIPTIONS: PanelPrescription[] = [
   },
 ];
 
+export const PANEL_PRESCRIPTIONS: PanelPrescription[] =
+  PANEL_PRESCRIPTION_SEEDS.map((rx) => ({
+    ...rx,
+    recordId: `mock-${rx.id}`,
+    patientKey: `mock:${rx.patientId}`,
+    appointmentLabel: rx.appointmentId,
+  }));
+
 export const PRESCRIPTION_KPI_BASE = {
   total: 312,
   thisMonth: 48,
@@ -228,7 +256,8 @@ export function filterPrescriptions(
       q &&
       !rx.patientName.toLowerCase().includes(q) &&
       !rx.id.toLowerCase().includes(q) &&
-      !rx.patientId.toLowerCase().includes(q)
+      !rx.patientId.toLowerCase().includes(q) &&
+      !rx.patientKey.toLowerCase().includes(q)
     ) {
       return false;
     }

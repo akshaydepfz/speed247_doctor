@@ -220,7 +220,7 @@ export function mapDetailToPatientProfile(
     conditionsDetailed: [],
     allergiesDetailed: [],
     medicationsDetailed: [],
-    previousHistory: "Visit history from your clinic appointments on Speed247.",
+    previousHistory: "Visit history from your clinic appointments on Speed 24/7.",
     appointmentHistory: detail.visits.map((visit) => ({
       id: visit.id,
       bookingId: visit.bookingId,

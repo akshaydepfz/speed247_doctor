@@ -208,7 +208,7 @@ export const PANEL_NOTIFICATIONS: PanelNotification[] = [
     summary:
       "Monthly clinic consultation and prescription log is ready for review.",
     message:
-      "Speed247 has compiled your Q4 in-clinic consultation volume, appointment completion rate (96.4%), and prescription issuance summary for internal practice review.",
+      "Speed 24/7 has compiled your Q4 in-clinic consultation volume, appointment completion rate (96.4%), and prescription issuance summary for internal practice review.",
     timeAgo: "Dec 14, 2026",
     createdAt: "Dec 14, 2026 · 08:00 AM",
     unread: false,

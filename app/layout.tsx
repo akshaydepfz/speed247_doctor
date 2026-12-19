@@ -17,6 +17,11 @@ export const metadata: Metadata = {
   title: "Speed 24/7 Doctor Portal",
   description:
     "Your professional workspace to manage appointments, connect with patients, and grow your medical practice.",
+  icons: {
+    icon: [{ url: "/logo.png", type: "image/png" }],
+    shortcut: "/logo.png",
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -2,6 +2,7 @@ export type AppointmentStatus = "Confirmed" | "Pending" | "Completed";
 
 export type OverviewAppointment = {
   id: string;
+  bookingId: string;
   initials: string;
   name: string;
   time: string;
@@ -12,7 +13,8 @@ export type OverviewAppointment = {
 
 export const OVERVIEW_APPOINTMENTS: OverviewAppointment[] = [
   {
-    id: "PT-4821",
+    id: "apt-mock-4821",
+    bookingId: "APT-4821",
     initials: "EM",
     name: "Elena Martinez",
     time: "08:45 AM",
@@ -21,7 +23,8 @@ export const OVERVIEW_APPOINTMENTS: OverviewAppointment[] = [
     date: "2026-12-18",
   },
   {
-    id: "PT-4902",
+    id: "apt-mock-4902",
+    bookingId: "APT-4902",
     initials: "AP",
     name: "Arthur Pendelton",
     time: "09:30 AM",
@@ -30,7 +33,8 @@ export const OVERVIEW_APPOINTMENTS: OverviewAppointment[] = [
     date: "2026-12-18",
   },
   {
-    id: "PT-5114",
+    id: "apt-mock-5114",
+    bookingId: "APT-5114",
     initials: "MV",
     name: "Marcus Vance",
     time: "11:15 AM",
@@ -39,7 +43,8 @@ export const OVERVIEW_APPOINTMENTS: OverviewAppointment[] = [
     date: "2026-12-18",
   },
   {
-    id: "PT-5289",
+    id: "apt-mock-5289",
+    bookingId: "APT-5289",
     initials: "PN",
     name: "Priya Nair",
     time: "01:45 PM",
@@ -48,7 +53,8 @@ export const OVERVIEW_APPOINTMENTS: OverviewAppointment[] = [
     date: "2026-12-18",
   },
   {
-    id: "PT-5310",
+    id: "apt-mock-5310",
+    bookingId: "APT-5310",
     initials: "DK",
     name: "David Kowalski",
     time: "03:00 PM",
@@ -57,7 +63,8 @@ export const OVERVIEW_APPOINTMENTS: OverviewAppointment[] = [
     date: "2026-12-18",
   },
   {
-    id: "PT-5342",
+    id: "apt-mock-5342",
+    bookingId: "APT-5342",
     initials: "CB",
     name: "Claire Beaumont",
     time: "04:15 PM",
@@ -66,7 +73,8 @@ export const OVERVIEW_APPOINTMENTS: OverviewAppointment[] = [
     date: "2026-12-18",
   },
   {
-    id: "PT-5401",
+    id: "apt-mock-5401",
+    bookingId: "APT-5401",
     initials: "HA",
     name: "Hannah Al-Mansoor",
     time: "09:00 AM",
@@ -75,7 +83,8 @@ export const OVERVIEW_APPOINTMENTS: OverviewAppointment[] = [
     date: "2026-12-19",
   },
   {
-    id: "PT-5418",
+    id: "apt-mock-5418",
+    bookingId: "APT-5418",
     initials: "RL",
     name: "Robert Lin",
     time: "10:30 AM",
@@ -84,7 +93,8 @@ export const OVERVIEW_APPOINTMENTS: OverviewAppointment[] = [
     date: "2026-12-19",
   },
   {
-    id: "PT-4712",
+    id: "apt-mock-4712",
+    bookingId: "APT-4712",
     initials: "SO",
     name: "Sofia Okafor",
     time: "02:00 PM",

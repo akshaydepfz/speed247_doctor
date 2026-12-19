@@ -21,3 +21,26 @@ export function formatDoctorShortName(fullName: string | null | undefined): stri
   if (fullName.toLowerCase().startsWith("dr")) return fullName;
   return `Dr. ${last || fullName}`;
 }
+
+export function resolveDoctorDisplayName(options: {
+  fullName?: string | null;
+  professionalDisplayName?: string | null;
+}): string {
+  const display = options.professionalDisplayName?.trim();
+  if (display) return display;
+  const full = options.fullName?.trim();
+  if (full) return full;
+  return "Doctor";
+}
+
+export function formatDoctorRoleSubtitle(options: {
+  primarySpecialization?: string | null;
+  currentDesignation?: string | null;
+}): string {
+  const parts = [
+    options.primarySpecialization?.trim(),
+    options.currentDesignation?.trim(),
+  ].filter((value): value is string => Boolean(value));
+  if (parts.length === 0) return "Speed 24/7 Doctor";
+  return parts.join(" · ");
+}
