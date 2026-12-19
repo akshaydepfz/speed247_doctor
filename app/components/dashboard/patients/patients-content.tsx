@@ -15,10 +15,17 @@ import {
   UserX,
   Users,
 } from "lucide-react";
-import { fetchDoctorPatients } from "@/lib/api/doctor-patients";
-import { mapSummaryToPanelPatient } from "@/lib/dashboard/doctor-patient-mapper";
+import {
+  fetchDoctorPatientDetail,
+  fetchDoctorPatients,
+} from "@/lib/api/doctor-patients";
+import {
+  mapDetailToPanelPatient,
+  mapSummaryToPanelPatient,
+} from "@/lib/dashboard/doctor-patient-mapper";
 import {
   filterPatients,
+  getPatientById,
   PANEL_PATIENTS,
   sortPatients,
   type PatientSortKey,
@@ -56,6 +63,8 @@ export function PatientsContent() {
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(
     null,
   );
+  const [drawerPatient, setDrawerPatient] = useState<PanelPatient | null>(null);
+  const [drawerLoading, setDrawerLoading] = useState(false);
 
   const searchTerm = [globalSearch, headerSearch, filterSearch]
     .filter(Boolean)
@@ -110,10 +119,49 @@ export function PatientsContent() {
   const startIdx = (currentPage - 1) * ROWS_PER_PAGE;
   const pageItems = filtered.slice(startIdx, startIdx + ROWS_PER_PAGE);
 
-  const selectedPatient =
-    patients.find((p) => p.id === selectedPatientId) ?? null;
-
   useEffect(() => setPage(1), [searchTerm, gender, ageGroup, lastVisit, status]);
+
+  useEffect(() => {
+    if (!selectedPatientId) {
+      setDrawerPatient(null);
+      setDrawerLoading(false);
+      return;
+    }
+
+    const summary =
+      patients.find((p) => p.id === selectedPatientId) ??
+      getPatientById(selectedPatientId) ??
+      null;
+    if (!summary) {
+      setDrawerPatient(null);
+      return;
+    }
+
+    setDrawerPatient(summary);
+    setDrawerLoading(true);
+    let cancelled = false;
+
+    void (async () => {
+      const result = await fetchDoctorPatientDetail(selectedPatientId);
+      if (cancelled) return;
+
+      if (result.kind === "success") {
+        setDrawerPatient(mapDetailToPanelPatient(result.data));
+      } else if (
+        result.code === "not_configured" ||
+        result.code === "not_found"
+      ) {
+        const mock = getPatientById(selectedPatientId);
+        if (mock) setDrawerPatient(mock);
+      }
+
+      setDrawerLoading(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPatientId, patients]);
 
   useEffect(() => {
     if (!selectedPatientId) return;
@@ -320,9 +368,10 @@ export function PatientsContent() {
         </section>
       </main>
 
-      {selectedPatient ? (
+      {drawerPatient ? (
         <PatientProfileDrawer
-          patient={selectedPatient}
+          patient={drawerPatient}
+          loading={drawerLoading}
           onClose={() => setSelectedPatientId(null)}
         />
       ) : null}

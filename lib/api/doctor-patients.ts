@@ -62,10 +62,11 @@ function patientsBaseUrl(): string | undefined {
   return getDoctorPatientsUrl();
 }
 
-function patientItemUrl(patientId: string): string | undefined {
+function patientDetailUrl(patientId: string): string | undefined {
   const base = patientsBaseUrl();
   if (!base) return undefined;
-  return `${base.replace(/\/$/, "")}/${encodeURIComponent(patientId)}`;
+  const params = new URLSearchParams({ patientKey: patientId });
+  return `${base.replace(/\/$/, "")}/detail?${params.toString()}`;
 }
 
 async function readErrorMessage(response: Response): Promise<string> {
@@ -90,10 +91,11 @@ function parseListEnvelope(body: unknown): DoctorPatientsListApi | null {
 }
 
 function parseDetailEnvelope(body: unknown): DoctorPatientDetailApi | null {
-  const envelope = body as { data?: DoctorPatientDetailApi };
+  const envelope = body as { data?: Record<string, unknown> };
   const raw = envelope?.data;
-  if (!raw?.id) return null;
-  return raw;
+  if (!raw || typeof raw.id !== "string" || !raw.id) return null;
+  const visits = Array.isArray(raw.visits) ? raw.visits : [];
+  return { ...(raw as DoctorPatientDetailApi), visits };
 }
 
 export async function fetchDoctorPatients(): Promise<
@@ -145,7 +147,7 @@ export async function fetchDoctorPatients(): Promise<
 export async function fetchDoctorPatientDetail(
   patientId: string,
 ): Promise<DoctorPatientsResult<DoctorPatientDetailApi>> {
-  const url = patientItemUrl(patientId);
+  const url = patientDetailUrl(patientId);
   if (!url) {
     return {
       kind: "error",

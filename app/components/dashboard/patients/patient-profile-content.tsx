@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { fetchDoctorPatientDetail } from "@/lib/api/doctor-patients";
 import { mapDetailToPatientProfile } from "@/lib/dashboard/doctor-patient-mapper";
 import {
+  AlertTriangle,
   ArrowLeft,
   Calendar,
   CalendarDays,
