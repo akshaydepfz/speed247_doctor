@@ -23,6 +23,10 @@ export type PanelAppointment = {
   status: AppointmentListStatus;
   payment: string;
   notes: string;
+  /** ISO date `YYYY-MM-DD` for sorting */
+  appointmentDateIso?: string;
+  slotStartTime?: string;
+  bookedAt?: string;
 };
 
 export const PANEL_APPOINTMENTS: PanelAppointment[] = [

@@ -8,6 +8,7 @@ export type DoctorAppointmentSummaryApi = {
   consultType: string;
   appointmentDate: string;
   appointmentTimeLabel: string;
+  slotStartTime?: string;
   doctorName: string;
   doctorSpecialty?: string;
   doctorProfilePhotoUrl?: string;

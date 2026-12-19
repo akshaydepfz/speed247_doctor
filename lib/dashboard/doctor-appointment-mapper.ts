@@ -120,6 +120,9 @@ export function mapSummaryToPanelAppointment(
     notes: item.doctorSpecialty
       ? `${item.doctorSpecialty} · ${item.clinicName}`
       : item.clinicName,
+    appointmentDateIso: item.appointmentDate,
+    slotStartTime: item.slotStartTime ?? "",
+    bookedAt: item.createdAt,
   };
 }
 

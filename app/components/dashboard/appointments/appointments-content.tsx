@@ -25,6 +25,10 @@ import {
   mapSummaryToPanelAppointment,
 } from "@/lib/dashboard/doctor-appointment-mapper";
 import {
+  sortDoctorAppointmentSummaries,
+  sortPanelAppointments,
+} from "@/lib/dashboard/sort-doctor-appointments";
+import {
   APPOINTMENT_STATUS_TABS,
   filterAppointments,
   getAppointmentKpis,
@@ -88,15 +92,13 @@ export function AppointmentsContent() {
     setLoadError(null);
     const result = await fetchDoctorAppointments();
     if (result.kind === "success") {
-      const sorted = [...result.data].sort((a, b) => {
-        const aCreated = Date.parse(a.createdAt ?? "");
-        const bCreated = Date.parse(b.createdAt ?? "");
-        if (Number.isFinite(aCreated) && Number.isFinite(bCreated)) {
-          return aCreated - bCreated;
-        }
-        return 0;
-      });
-      setAppointments(sorted.map(mapSummaryToPanelAppointment));
+      setAppointments(
+        sortPanelAppointments(
+          sortDoctorAppointmentSummaries(result.data).map(
+            mapSummaryToPanelAppointment,
+          ),
+        ),
+      );
       setLoading(false);
       return;
     }
@@ -166,13 +168,14 @@ export function AppointmentsContent() {
       setActionMessage(result.message);
       return;
     }
-    setAppointments((items) =>
-      items.map((item) =>
+    setAppointments((items) => {
+      const next = items.map((item) =>
         item.id === appointment.id
           ? { ...item, status: "Confirmed" as const }
           : item,
-      ),
-    );
+      );
+      return next;
+    });
     setActionMessage("Appointment confirmed.");
   }
 
