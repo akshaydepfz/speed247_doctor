@@ -25,20 +25,42 @@ export function createDocumentsSubmitSchema(options: {
   hasPersonalProfilePhoto: boolean;
 }) {
   return documentsDraftSchema.superRefine((data, ctx) => {
-    if (!data.medicalRegistrationCertificate) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["medicalRegistrationCertificate"],
-        message: "Medical registration certificate is required",
-      });
-    }
-    if (!data.primaryQualificationCertificate) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["primaryQualificationCertificate"],
-        message: "Primary qualification certificate is required",
-      });
-    }
+    const requireUploaded = (
+      file: { storageKey?: string | null } | null,
+      path: string[],
+      message: string,
+    ) => {
+      if (!file) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+        return;
+      }
+      if (!file.storageKey?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path,
+          message: `${message} Finish the upload for this file before submitting.`,
+        });
+        return;
+      }
+      if (!file.fileUrl?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path,
+          message: `${message} Could not resolve the storage URL; re-upload this file.`,
+        });
+      }
+    };
+
+    requireUploaded(
+      data.medicalRegistrationCertificate,
+      ["medicalRegistrationCertificate"],
+      "Medical registration certificate is required.",
+    );
+    requireUploaded(
+      data.primaryQualificationCertificate,
+      ["primaryQualificationCertificate"],
+      "Primary qualification certificate is required.",
+    );
     if (!data.professionalProfilePhoto && !options.hasPersonalProfilePhoto) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -46,12 +68,12 @@ export function createDocumentsSubmitSchema(options: {
         message: "Professional profile photograph is required",
       });
     }
-    if (REQUIRE_GOVERNMENT_ID_PROOF && !data.governmentIdProof) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["governmentIdProof"],
-        message: "Government ID proof is required",
-      });
+    if (REQUIRE_GOVERNMENT_ID_PROOF) {
+      requireUploaded(
+        data.governmentIdProof,
+        ["governmentIdProof"],
+        "Government ID proof is required.",
+      );
     }
   });
 }

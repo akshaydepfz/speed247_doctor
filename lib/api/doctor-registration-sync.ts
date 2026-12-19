@@ -1,9 +1,10 @@
-import type {
-  DocumentsDraft,
-  MedicalRegistrationDraft,
-  PersonalDetailsDraft,
-  PracticeDetailsDraft,
-  ProfessionalDetailsDraft,
+import {
+  readPersonalDetailsDraft,
+  type DocumentsDraft,
+  type MedicalRegistrationDraft,
+  type PersonalDetailsDraft,
+  type PracticeDetailsDraft,
+  type ProfessionalDetailsDraft,
 } from "@/lib/onboarding/onboarding-persistence";
 import { authenticatedApiFetch } from "./authenticated-fetch";
 import { getApiBaseUrl, isApiBaseConfigured, joinApiUrl } from "./api-config";
@@ -89,11 +90,13 @@ export async function syncPracticeRegistrationStep(
 
 function summarizeDocumentsForSync(
   draft: DocumentsDraft,
+  personal?: PersonalDetailsDraft | null,
 ): DoctorApplicationDocumentSummary[] {
+  const personalDraft = personal ?? readPersonalDetailsDraft();
   const payload = buildDoctorApplicationPayload({
     email: "",
     mobileE164: "",
-    personal: {
+    personal: personalDraft ?? {
       fullLegalName: "",
       professionalEmail: "",
       dateOfBirth: "",
