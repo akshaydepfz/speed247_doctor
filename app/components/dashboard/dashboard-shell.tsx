@@ -1,13 +1,19 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useEffect } from "react";
 import { useDoctorAuth } from "@/app/components/auth/doctor-auth-provider";
 import { DashboardUiProvider } from "./dashboard-ui-context";
 import { DashboardHeader } from "./dashboard-header";
 import { DashboardSidebar } from "./dashboard-sidebar";
 
 export function DashboardShell({ children }: { children: ReactNode }) {
-  const { isAuthReady } = useDoctorAuth();
+  const { isAuthReady, firebaseUser, refreshShellIdentity } = useDoctorAuth();
+
+  useEffect(() => {
+    if (!isAuthReady || !firebaseUser) return;
+    void refreshShellIdentity();
+  }, [firebaseUser, isAuthReady, refreshShellIdentity]);
 
   if (!isAuthReady) {
     return (

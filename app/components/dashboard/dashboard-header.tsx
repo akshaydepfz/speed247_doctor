@@ -20,26 +20,35 @@ import {
 } from "@/lib/dashboard/doctor-display";
 import { useDoctorAuth } from "@/app/components/auth/doctor-auth-provider";
 import { useDashboardUi } from "./dashboard-ui-context";
+import { DoctorAvatar } from "./doctor-avatar";
 
 export function DashboardHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { profileCache, shellIdentity, logout } = useDoctorAuth();
+  const { profileCache, shellIdentity, isShellIdentityLoading, logout } =
+    useDoctorAuth();
   const { setMobileNavOpen, globalSearch, setGlobalSearch } = useDashboardUi();
   const { breadcrumb } = getDashboardNavMeta(pathname);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const fullName =
+  const resolvedName =
     shellIdentity?.fullName?.trim() ||
     profileCache?.doctor?.fullName?.trim() ||
-    "Doctor";
+    "";
+  const fullName =
+    resolvedName && resolvedName.toLowerCase() !== "doctor"
+      ? resolvedName
+      : isShellIdentityLoading
+        ? "…"
+        : resolvedName || "Doctor";
   const phoneLine =
     shellIdentity?.phoneNumber ||
     profileCache?.doctor?.phoneNumber ||
     "Signed in";
-  const initials = getInitials(fullName);
-  const shortName = formatDoctorShortName(fullName);
+  const initials = fullName === "…" ? "…" : getInitials(fullName);
+  const shortName =
+    fullName === "…" ? "…" : formatDoctorShortName(fullName);
 
   useEffect(() => {
     function onPointerDown(event: MouseEvent) {
@@ -144,9 +153,13 @@ export function DashboardHeader() {
             className="inline-flex items-center gap-gutter-sm rounded border border-outline bg-surface-container py-1 pr-2 pl-1.5 transition-colors hover:bg-surface-container-low"
             onClick={() => setProfileOpen((open) => !open)}
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-label-sm font-medium text-on-primary">
-              {initials}
-            </span>
+            <DoctorAvatar
+              photoUrl={shellIdentity?.profilePhotoUrl}
+              initials={initials}
+              alt={fullName}
+              className="h-7 w-7"
+              textClassName="text-label-sm"
+            />
             <span className="hidden text-label-lg font-medium text-on-surface md:inline">
               {shortName}
             </span>

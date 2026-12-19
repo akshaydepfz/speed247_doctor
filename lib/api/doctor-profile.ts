@@ -99,13 +99,21 @@ function profileUrl(): string | undefined {
 
 function parseEnvelope(body: unknown): DoctorProfileApi | null {
   const envelope = body as { data?: DoctorProfileApi };
-  if (!envelope?.data?.fullName) return null;
+  const data = envelope?.data;
+  if (!data) return null;
+  const hasIdentity =
+    Boolean(data.fullName?.trim()) ||
+    Boolean(data.professionalDisplayName?.trim()) ||
+    Boolean(data.phoneNumber?.trim());
+  if (!hasIdentity) return null;
   return {
-    ...envelope.data,
-    practiceLatitude: envelope.data.practiceLatitude ?? null,
-    practiceLongitude: envelope.data.practiceLongitude ?? null,
-    languagesSpoken: envelope.data.languagesSpoken ?? [],
-    documents: envelope.data.documents ?? [],
+    ...data,
+    fullName: data.fullName ?? "",
+    professionalDisplayName: data.professionalDisplayName ?? "",
+    practiceLatitude: data.practiceLatitude ?? null,
+    practiceLongitude: data.practiceLongitude ?? null,
+    languagesSpoken: data.languagesSpoken ?? [],
+    documents: data.documents ?? [],
   };
 }
 

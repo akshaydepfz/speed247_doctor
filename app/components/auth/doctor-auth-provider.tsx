@@ -14,21 +14,15 @@ import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 import {
   readDoctorProfileCache,
   clearDoctorProfileCache,
-  saveDoctorProfileCache,
   type DoctorProfileCache,
 } from "@/lib/auth/doctor-profile-cache";
 import { logoutDoctor } from "@/lib/auth/complete-doctor-login";
-import { fetchDoctorProfile } from "@/lib/api/doctor-profile";
 import {
-  formatDoctorRoleSubtitle,
-  resolveDoctorDisplayName,
-} from "@/lib/dashboard/doctor-display";
+  loadDoctorShellIdentity,
+  type DoctorShellIdentity,
+} from "@/lib/auth/doctor-shell-identity";
 
-export type DoctorShellIdentity = {
-  fullName: string;
-  roleSubtitle: string;
-  phoneNumber: string;
-};
+export type { DoctorShellIdentity };
 
 type DoctorAuthContextValue = {
   firebaseUser: User | null;
@@ -60,52 +54,26 @@ export function DoctorAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshShellIdentity = useCallback(async () => {
+    setIsShellIdentityLoading(true);
     const cache = readDoctorProfileCache();
     const cachedName = cache?.doctor?.fullName?.trim() ?? "";
     const cachedPhone = cache?.doctor?.phoneNumber?.trim() ?? "";
+    if (cache?.doctor && cachedName) {
+      setShellIdentity({
+        fullName: cachedName,
+        roleSubtitle: "Speed 24/7 Doctor",
+        phoneNumber: cachedPhone || "Signed in",
+        profilePhotoUrl: null,
+      });
+    }
 
-    if (!cache?.doctor) {
+    const identity = await loadDoctorShellIdentity();
+    if (identity) {
+      setShellIdentity(identity);
+      setProfileCache(readDoctorProfileCache());
+    } else if (!cache?.doctor) {
       setShellIdentity(null);
-      return;
     }
-
-    setShellIdentity({
-      fullName: cachedName || "Doctor",
-      roleSubtitle: "Speed 24/7 Doctor",
-      phoneNumber: cachedPhone || "Signed in",
-    });
-    setIsShellIdentityLoading(true);
-    const result = await fetchDoctorProfile();
-    if (result.kind === "success") {
-      const profile = result.data;
-      const fullName = resolveDoctorDisplayName({
-        fullName: profile.fullName,
-        professionalDisplayName: profile.professionalDisplayName,
-      });
-      const phoneNumber =
-        profile.phoneNumber?.trim() || cachedPhone || "Signed in";
-      const roleSubtitle = formatDoctorRoleSubtitle({
-        primarySpecialization: profile.primarySpecialization,
-        currentDesignation: profile.currentDesignation,
-      });
-      setShellIdentity({ fullName, roleSubtitle, phoneNumber });
-
-      if (cache.doctor.fullName !== fullName) {
-        saveDoctorProfileCache(cache.access, {
-          ...cache.doctor,
-          fullName,
-        });
-        setProfileCache(readDoctorProfileCache());
-      }
-      setIsShellIdentityLoading(false);
-      return;
-    }
-
-    setShellIdentity({
-      fullName: cachedName || "Doctor",
-      roleSubtitle: "Speed 24/7 Doctor",
-      phoneNumber: cachedPhone || "Signed in",
-    });
     setIsShellIdentityLoading(false);
   }, []);
 

@@ -11,6 +11,7 @@ import {
 import { useDoctorAuth } from "@/app/components/auth/doctor-auth-provider";
 import { PanelBrandIcon } from "./panel-brand-icon";
 import { useDashboardUi } from "./dashboard-ui-context";
+import { DoctorAvatar } from "./doctor-avatar";
 
 function isNavActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
@@ -19,7 +20,8 @@ function isNavActive(pathname: string, href: string) {
 
 export function DashboardSidebar() {
   const pathname = usePathname();
-  const { profileCache, shellIdentity } = useDoctorAuth();
+  const { profileCache, shellIdentity, isShellIdentityLoading } =
+    useDoctorAuth();
   const {
     mobileNavOpen,
     setMobileNavOpen,
@@ -27,12 +29,19 @@ export function DashboardSidebar() {
     setSidebarCollapsed,
   } = useDashboardUi();
 
-  const fullName =
+  const resolvedName =
     shellIdentity?.fullName?.trim() ||
     profileCache?.doctor?.fullName?.trim() ||
-    "Doctor";
-  const initials = getInitials(fullName);
-  const shortName = formatDoctorShortName(fullName);
+    "";
+  const fullName =
+    resolvedName && resolvedName.toLowerCase() !== "doctor"
+      ? resolvedName
+      : isShellIdentityLoading
+        ? "…"
+        : resolvedName || "Doctor";
+  const initials = fullName === "…" ? "…" : getInitials(fullName);
+  const shortName =
+    fullName === "…" ? "…" : formatDoctorShortName(fullName);
   const roleSubtitle =
     shellIdentity?.roleSubtitle ?? "Speed 24/7 Doctor";
 
@@ -128,9 +137,11 @@ export function DashboardSidebar() {
 
         <div className="border-t border-outline p-gutter-md">
           <div className="flex items-center gap-gutter-sm">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-label-lg font-medium text-on-primary">
-              {initials}
-            </div>
+            <DoctorAvatar
+              photoUrl={shellIdentity?.profilePhotoUrl}
+              initials={initials}
+              alt={fullName}
+            />
             <div className="doctor-meta flex min-w-0 flex-col">
               <span className="truncate text-label-lg font-medium text-on-surface">
                 {shortName}
