@@ -2,12 +2,97 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { BrandLogo } from "../brand-logo";
-import { PhoneAuthForm } from "../auth/phone-auth-form";
+import { TextField } from "../form/text-field";
+import {
+  formErrorClassName,
+  formLabelClassName,
+} from "../form/input-styles";
+import {
+  SUPPORTED_COUNTRY_CODES,
+  sanitizeNationalDigits,
+  toE164,
+} from "@/lib/phone/e164";
+import { saveLoginPendingSession } from "@/lib/auth/login-flow-session";
+import { sendLoginOtp } from "@/lib/firebase/phone-auth";
+import { isFirebaseConfigured } from "@/lib/firebase";
+import { saveRegistrationSession } from "@/lib/registration/registration-session";
+import {
+  registerEntrySchema,
+  type RegisterEntryFormValues,
+} from "@/lib/validation/register-entry-schema";
+
+const DEFAULT_COUNTRY = "+91";
 
 export function RegisterScreen() {
   const router = useRouter();
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<RegisterEntryFormValues>({
+    resolver: zodResolver(registerEntrySchema),
+    defaultValues: {
+      fullName: "",
+      email: "",
+      nationalDigits: "",
+      acceptTerms: false,
+    },
+    mode: "onTouched",
+  });
+
+  async function onSubmit(values: RegisterEntryFormValues) {
+    setSubmitError(null);
+
+    if (!isFirebaseConfigured()) {
+      setSubmitError(
+        "Firebase is not configured. Add your Firebase Web App keys to .env.local.",
+      );
+      return;
+    }
+
+    const normalized = toE164(DEFAULT_COUNTRY, values.nationalDigits);
+    if (!normalized.ok) {
+      setSubmitError(normalized.message);
+      return;
+    }
+
+    setIsSending(true);
+    const otpResult = await sendLoginOtp(normalized.e164);
+    setIsSending(false);
+
+    if (otpResult.kind === "error") {
+      setSubmitError(otpResult.message);
+      return;
+    }
+
+    saveRegistrationSession({
+      mobileE164: normalized.e164,
+      mobileNational: sanitizeNationalDigits(values.nationalDigits),
+      fullName: values.fullName.trim(),
+      email: values.email.trim().toLowerCase(),
+    });
+
+    saveLoginPendingSession({
+      mobileE164: normalized.e164,
+      countryDial: DEFAULT_COUNTRY,
+      nationalDigits: sanitizeNationalDigits(values.nationalDigits),
+      authFlow: "register",
+    });
+
+    router.push("/register/verify");
+  }
+
+  const indiaMax =
+    SUPPORTED_COUNTRY_CODES.find((c) => c.dial === DEFAULT_COUNTRY)
+      ?.nationalMaxLength ?? 10;
 
   return (
     <div className="relative flex min-h-screen flex-col bg-speed-bg">
@@ -29,20 +114,137 @@ export function RegisterScreen() {
             Account setup
           </p>
           <h1 className="mt-3 text-[1.5rem] font-semibold leading-tight tracking-tight text-speed-text sm:text-[1.75rem] md:text-[2rem]">
-            Create your doctor account
+            Register as a doctor
           </h1>
           <p className="mt-2 text-[15px] leading-relaxed text-speed-text-secondary">
-            Verify your mobile number with a secure OTP to join Speed 24/7. We
-            will guide you through professional registration after verification.
-            No password required.
+            Enter your professional details and mobile number. We will send a
+            one-time code to verify your phone, then guide you through
+            registration.
           </p>
 
-          <PhoneAuthForm
-            authFlow="register"
-            idPrefix="register"
-            submitLabel="Send verification code"
-            onOtpSent={() => router.push("/register/verify")}
-          />
+          <form
+            className="mt-8 space-y-5"
+            onSubmit={handleSubmit(onSubmit)}
+            noValidate
+          >
+            <TextField
+              id="register-full-name"
+              label="Full legal name"
+              required
+              autoComplete="name"
+              disabled={isSending}
+              error={errors.fullName?.message}
+              {...register("fullName")}
+            />
+
+            <TextField
+              id="register-email"
+              label="Professional email"
+              type="email"
+              required
+              autoComplete="email"
+              disabled={isSending}
+              error={errors.email?.message}
+              {...register("email")}
+            />
+
+            <div>
+              <label
+                htmlFor="register-mobile"
+                className={formLabelClassName()}
+              >
+                <span className="inline-flex items-center gap-1">
+                  Mobile number
+                  <span
+                    className="text-[11px] font-normal text-speed-text-secondary"
+                    aria-hidden
+                  >
+                    (required)
+                  </span>
+                </span>
+              </label>
+              <div className="mt-1.5 flex">
+                <span
+                  className="flex h-12 shrink-0 items-center rounded-l-[10px] border border-r-0 border-speed-border bg-speed-bg/80 px-3.5 text-sm font-semibold tabular-nums text-speed-text"
+                  aria-hidden
+                >
+                  {DEFAULT_COUNTRY}
+                </span>
+                <input
+                  id="register-mobile"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  disabled={isSending}
+                  maxLength={indiaMax}
+                  aria-invalid={Boolean(errors.nationalDigits)}
+                  className="h-12 min-w-0 flex-1 rounded-r-[10px] border border-speed-border bg-speed-white px-3.5 text-sm text-speed-text shadow-sm focus:border-speed-primary focus:outline-none focus:ring-[3px] focus:ring-speed-primary/12 disabled:opacity-60"
+                  {...register("nationalDigits", {
+                    onChange: (event) => {
+                      event.target.value = sanitizeNationalDigits(
+                        event.target.value,
+                      ).slice(0, indiaMax);
+                    },
+                  })}
+                  placeholder="10-digit mobile number"
+                />
+              </div>
+              {errors.nationalDigits?.message ? (
+                <p role="alert" className={formErrorClassName()}>
+                  {errors.nationalDigits.message}
+                </p>
+              ) : null}
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-speed-text-secondary">
+              <input
+                type="checkbox"
+                disabled={isSending}
+                className="mt-0.5 h-4 w-4 rounded border-speed-border text-speed-primary focus:ring-speed-primary"
+                {...register("acceptTerms")}
+              />
+              <span>
+                I agree to the{" "}
+                <Link href="/terms" className="text-speed-primary hover:underline">
+                  Terms
+                </Link>{" "}
+                and{" "}
+                <Link
+                  href="/privacy"
+                  className="text-speed-primary hover:underline"
+                >
+                  Privacy Policy
+                </Link>
+                .
+              </span>
+            </label>
+            {errors.acceptTerms?.message ? (
+              <p role="alert" className={formErrorClassName()}>
+                {errors.acceptTerms.message}
+              </p>
+            ) : null}
+
+            {submitError ? (
+              <p role="alert" className={formErrorClassName()}>
+                {submitError}
+              </p>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={isSending}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-speed-primary-deep px-5 text-[15px] font-medium text-speed-white shadow-sm transition-all duration-200 hover:bg-speed-primary hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-speed-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.99]"
+            >
+              {isSending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  Sending verification code…
+                </>
+              ) : (
+                "Send verification code"
+              )}
+            </button>
+          </form>
 
           <p className="mt-6 text-center text-sm text-speed-text-secondary">
             Already registered?{" "}
@@ -52,18 +254,6 @@ export function RegisterScreen() {
             >
               Sign in to your account
             </Link>
-          </p>
-
-          <p className="mt-4 text-center text-xs leading-relaxed text-speed-text-secondary">
-            By continuing, you agree to our{" "}
-            <Link href="/terms" className="text-speed-primary hover:underline">
-              Terms
-            </Link>{" "}
-            and{" "}
-            <Link href="/privacy" className="text-speed-primary hover:underline">
-              Privacy Policy
-            </Link>
-            .
           </p>
 
           <Link

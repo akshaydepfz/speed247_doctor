@@ -24,6 +24,7 @@ import {
   verifyLoginOtp,
 } from "@/lib/firebase/phone-auth";
 import { completeDoctorLoginAfterOtp } from "@/lib/auth/complete-doctor-login";
+import { completeRegistrationAfterOtp } from "@/lib/auth/complete-registration-after-otp";
 import { startDoctorRegistrationSession } from "@/lib/auth/start-doctor-registration";
 import { useDoctorAuth } from "../auth/doctor-auth-provider";
 import {
@@ -173,9 +174,41 @@ export function LoginOtpScreen() {
       return;
     }
 
+    if (session.authFlow === "register") {
+      const registerResult = await completeRegistrationAfterOtp();
+      setIsVerifying(false);
+
+      switch (registerResult.kind) {
+        case "onboarding":
+          refreshProfileCache();
+          router.replace("/onboarding/personal-details");
+          return;
+        case "already_active":
+          refreshProfileCache();
+          router.replace("/");
+          return;
+        case "forbidden":
+          setStatus({ type: "forbidden", message: registerResult.message });
+          return;
+        case "unauthorized":
+        case "api_error":
+          setStatus({
+            type: "backend_error",
+            message: registerResult.message,
+          });
+          return;
+        default:
+          setStatus({
+            type: "backend_error",
+            message: "Registration could not continue.",
+          });
+          return;
+      }
+    }
+
     await runBackendLogin();
     setIsVerifying(false);
-  }, [isVerifying, otp, runBackendLogin, session]);
+  }, [isVerifying, otp, refreshProfileCache, router, runBackendLogin, session]);
 
   async function handleResend() {
     if (!session || secondsLeft > 0 || isResending) return;
@@ -327,6 +360,8 @@ export function LoginOtpScreen() {
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                 Verifying…
               </>
+            ) : isRegisterFlow ? (
+              "Verify & continue registration"
             ) : (
               "Verify & sign in"
             )}
